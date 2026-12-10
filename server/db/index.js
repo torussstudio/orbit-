@@ -1072,6 +1072,11 @@ const initDB = async () => {
     CREATE INDEX IF NOT EXISTS idx_ai_shared_answers_updated
     ON ai_shared_answers (updated_at DESC)
   `);
+  // Which version of the app guide an answer was saved under: answers from
+  // an older guide are not reused (assistantService.js). Rows saved before
+  // this column existed can never match, so they are removed.
+  await ensureColumn("ai_shared_answers", "guide_version TEXT");
+  await pool.query("DELETE FROM ai_shared_answers WHERE guide_version IS NULL");
   // Ids of the actions (ai_actions) a reply prepared.
   await ensureColumn("ai_messages", `actions JSONB NOT NULL DEFAULT '[]'::jsonb`);
   // Changes Orbit AI prepared; nothing runs until the person confirms.
@@ -1092,6 +1097,42 @@ const initDB = async () => {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_ai_actions_member
     ON ai_actions (member_id, created_at DESC)
+  `);
+  // One row per question: tools used (name, ms, error, empty), models, time, outcome.
+  // Feedback is kept apart from ai_messages so it survives "Clear chat".
+  // Both are purged after 90 days (services/ai/assistantLogs.js).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_logs (
+      id BIGSERIAL PRIMARY KEY,
+      member_id ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL,
+      role TEXT,
+      question TEXT,
+      tools JSONB NOT NULL DEFAULT '[]'::jsonb,
+      models TEXT,
+      calls INTEGER NOT NULL DEFAULT 0,
+      total_ms INTEGER NOT NULL DEFAULT 0,
+      finish_reason TEXT,
+      outcome TEXT NOT NULL,
+      error TEXT,
+      message_id BIGINT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ai_logs_created ON ai_logs (created_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ai_logs_message ON ai_logs (message_id)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_feedback (
+      id BIGSERIAL PRIMARY KEY,
+      member_id ${refType(memberIdType)} NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      message_id BIGINT NOT NULL,
+      rating SMALLINT NOT NULL CHECK (rating IN (-1, 1)),
+      comment TEXT,
+      question TEXT,
+      answer TEXT,
+      tools JSONB NOT NULL DEFAULT '[]'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (member_id, message_id)
+    )
   `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_briefings (
@@ -1128,6 +1169,11 @@ const initDB = async () => {
       extracted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // Images and scanned PDFs are read by the AI model (knowledgeIndex.js);
+  // how many times that was tried, and when, so a file that keeps failing
+  // is not retried forever.
+  await ensureColumn("ai_knowledge_text", "vision_tries INTEGER NOT NULL DEFAULT 0");
+  await ensureColumn("ai_knowledge_text", "vision_at TIMESTAMPTZ");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS direct_upload_intents (

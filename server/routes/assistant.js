@@ -4,6 +4,8 @@ const assistant = require("../services/ai/assistantService");
 // Reads the text of Knowledge board files for Orbit AI in the background
 // (files uploaded before this existed, and retries). AI_KNOWLEDGE_INDEX=off stops it.
 require("../services/ai/knowledgeIndex").start();
+// Daily purge of Orbit AI logs and feedback older than 90 days.
+require("../services/ai/assistantLogs").start();
 
 /*
  * Orbit AI assistant: questions, writing help, and changes that need the
@@ -72,6 +74,8 @@ router.post("/chat/stream", auth, async (req, res) => {
     if (!closed) res.end();
   }
 });
+// Thumbs up / down on a reply: { message_id, rating: 1 | -1 | 0, comment? }.
+router.post("/feedback", auth, handle(async (req, res) => res.json(await assistant.feedback(req.user, req.body))));
 router.get("/briefing", auth, handle(async (req, res) => res.json(await assistant.briefing(req.user))));
 router.get("/usage", auth, handle(async (req, res) => res.json(await assistant.usage(req.user))));
 

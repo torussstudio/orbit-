@@ -51,6 +51,8 @@ const PATHS = {
   send: <path d="M12 19V5M5 12l7-7 7 7" />,
   stop: <rect x="7" y="7" width="10" height="10" rx="2" />,
   reset: <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></>,
+  thumbUp: <path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3Zm0 0 4-8a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1 6A2 2 0 0 1 17.5 20H7" />,
+  thumbDown: <path d="M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3Zm0 0-4 8a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1-6A2 2 0 0 1 6.5 4H17" />,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></>,
   check: <path d="M5 12.5l4.5 4.5L19.5 7" />,
   pen: <><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></>,
@@ -126,10 +128,12 @@ function Rich({ text }) {
 const DUE_FMT = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
 function TaskCards({ cards, onOpen }) {
-  if (!cards?.length) return null;
+  // "source" entries are the Knowledge notes / files an answer came from (SourceChips).
+  const tasks = (cards || []).filter((c) => c.kind !== 'source');
+  if (!tasks.length) return null;
   return (
     <div className="mt-2.5 flex flex-col gap-1.5">
-      {cards.map((card) => {
+      {tasks.map((card) => {
         const late = card.due && new Date(card.due) < new Date(todayKey());
         return (
           <button
@@ -149,6 +153,28 @@ function TaskCards({ cards, onOpen }) {
               </span>
             )}
           </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Where an answer from the Knowledge board came from. Admins open the
+// project's Knowledge page; members have no such page, so they see the name.
+function SourceChips({ cards, isManager, onOpen }) {
+  const sources = (cards || []).filter((c) => c.kind === 'source');
+  if (!sources.length) return null;
+  const chip = 'inline-flex max-w-full items-center gap-1 rounded-md border border-[color:var(--border)] bg-[var(--bg)] px-2 py-1 text-[11px] text-[color:var(--text-2)]';
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--text-3)]">Source</span>
+      {sources.map((source) => {
+        const label = `${source.title}${source.project ? ` · ${source.project}` : ''}`;
+        const body = <><Icon name="note" className="h-3 w-3 text-[color:var(--text-3)]" /><span className="truncate">{label}</span></>;
+        return isManager ? (
+          <button key={source.id} type="button" title="Open the project's Knowledge board" onClick={() => onOpen(source)} className={`${chip} transition hover:border-[color:var(--accent)] hover:bg-[var(--bg-3)] ${FOCUS_RING}`}>{body}</button>
+        ) : (
+          <span key={source.id} className={chip}>{body}</span>
         );
       })}
     </div>
@@ -240,6 +266,28 @@ function CopyButton({ text }) {
     >
       <Icon name={done ? 'check' : 'copy'} className="h-3 w-3" />{done ? 'Copied' : 'Copy'}
     </button>
+  );
+}
+
+// Thumbs under a reply: tap again to take the rating back.
+function RatingButtons({ rating, onRate }) {
+  const btn = (value, icon, label, tone) => (
+    <button
+      type="button"
+      onClick={() => onRate(rating === value ? 0 : value)}
+      aria-pressed={rating === value}
+      aria-label={label}
+      title={label}
+      className={`inline-flex items-center rounded-md px-1.5 py-0.5 transition hover:bg-[var(--bg-3)] ${rating === value ? tone : 'text-[color:var(--text-3)] hover:text-[color:var(--text)]'} ${FOCUS_RING}`}
+    >
+      <Icon name={icon} className="h-3 w-3" />
+    </button>
+  );
+  return (
+    <>
+      {btn(1, 'thumbUp', 'Good answer', 'text-emerald-600')}
+      {btn(-1, 'thumbDown', 'Not helpful', 'text-red-600')}
+    </>
   );
 }
 
@@ -496,6 +544,17 @@ export default function OrbitAssistant() {
     }
   };
 
+  const rateReply = async (message, value) => {
+    const before = message.rating || 0;
+    const set = (rating) => setMessages((old) => old.map((m) => (m.id === message.id ? { ...m, rating } : m)));
+    set(value);
+    try {
+      await api.post('/assistant/feedback', { message_id: message.id, rating: value }, { silent: true });
+    } catch {
+      set(before);
+    }
+  };
+
   const setAction = (updated) => setMessages((old) => old.map((m) => (
     m.actions?.some((a) => a.id === updated.id)
       ? { ...m, actions: m.actions.map((a) => (a.id === updated.id ? { ...a, ...updated } : a)) }
@@ -587,6 +646,7 @@ export default function OrbitAssistant() {
   const firstName = String(user.name || '').split(' ')[0] || 'there';
   const empty = !messages.length && !busy;
   const openCard = (card) => go(`/projects/${card.project_id}/tasks/${card.id}`);
+  const openSource = (source) => go(`/projects/${source.project_id}/knowledge`);
 
   const panel = open && createPortal(
     <div className="fixed inset-0 z-[2100] flex justify-end" role="presentation">
@@ -694,6 +754,7 @@ export default function OrbitAssistant() {
                       <div className="break-words text-[13.5px] leading-relaxed text-[color:var(--text-2)]">
                         <Rich text={m.content} />
                         <TaskCards cards={m.cards} onOpen={openCard} />
+                        <SourceChips cards={m.cards} isManager={isManager} onOpen={openSource} />
                         {(m.actions || []).map((a) => (
                           <ActionCard key={a.id} action={a} busyId={actionBusy} locked={bulkBusy === m.id && a.status === 'pending'} onConfirm={confirmAction} onCancel={cancelAction} onOpenLink={go} />
                         ))}
@@ -708,6 +769,7 @@ export default function OrbitAssistant() {
                       </div>
                       <div className="mt-1 flex items-center gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-70">
                         <CopyButton text={m.content} />
+                        {/^\d+$/.test(String(m.id)) && <RatingButtons rating={m.rating || 0} onRate={(value) => rateReply(m, value)} />}
                         {m.created_at && <span className="text-[10px] text-[color:var(--text-3)]">{TIME_FMT.format(new Date(m.created_at))}</span>}
                       </div>
                     </div>

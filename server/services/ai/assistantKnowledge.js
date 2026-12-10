@@ -31,55 +31,11 @@ const text = (value, max = 120) => String(value ?? '').trim().slice(0, max);
 const READ_PART = 8000; // characters per knowledge_read part (~2k tokens)
 const BRIEF_BUDGET = 14000; // characters for a whole project_brief result
 
-// Words that never help a search ("what is the brand colour of moksha").
-const STOP = new Set(`a an the of for in on at to is are was be by and or with about from what whats which who how
-do does did we our us me my i you your it its this that these those any some give show tell find search look list
-please pls can could should would there here all project projects knowledge base board note notes file files doc docs
-details detail info information about enthaa entha enthanu evide aanu und undo ille illa onnu ennu`.split(/\s+/));
+const search = require('./searchText');
 
-function terms(query) {
-  const words = String(query || '').toLowerCase().split(/[^\p{L}\p{N}#@._-]+/u)
-    .map((w) => w.replace(/^[._-]+|[._-]+$/g, ''))
-    .filter((w) => w.length >= 2 && !STOP.has(w));
-  const unique = [...new Set(words)].slice(0, 8);
-  if (unique.length) return unique;
-  const whole = text(query, 80).toLowerCase();
-  return whole.length >= 2 ? [whole] : [];
-}
+const { terms, expandTerms, flatAlts, scrub, rankDocs, excerpt } = search;
 
 const likeOf = (word) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-
-// Never pass anything that looks like a secret to the model.
-function scrub(value) {
-  return String(value || '')
-    .replace(/(password|passwd|pwd|pass|api[_ -]?key|secret|token|otp|pin)(\s*[:=-]\s*|\s+is\s+)\S+/gi, '$1$2[hidden]')
-    .replace(/\b(sk|pk|rk)_(live|test)_[A-Za-z0-9]{8,}\b/g, '[hidden]')
-    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[hidden]');
-}
-
-// Up to `max` windows of text around the search words.
-function excerpt(content, words, { size = 700, max = 2 } = {}) {
-  const body = scrub(content);
-  if (!body) return '';
-  const lower = body.toLowerCase();
-  const hits = [];
-  for (const w of words) {
-    const at = lower.indexOf(w);
-    if (at >= 0) hits.push(at);
-  }
-  if (!hits.length) return body.slice(0, size) + (body.length > size ? ' …' : '');
-  hits.sort((a, b) => a - b);
-  const windows = [];
-  for (const at of hits) {
-    if (windows.length >= max) break;
-    const start = Math.max(0, at - Math.floor(size / 3));
-    if (windows.some(([s, e]) => start < e)) continue;
-    windows.push([start, Math.min(body.length, start + size)]);
-  }
-  return windows
-    .map(([s, e]) => `${s > 0 ? '… ' : ''}${body.slice(s, e).trim()}${e < body.length ? ' …' : ''}`)
-    .join('\n');
-}
 
 // SQL: the project is visible to this user.
 function projectVisible(user, params, alias = 'p') {
@@ -105,11 +61,22 @@ function projectFilter(project, params, alias = 'p') {
 /* knowledge: search                                                   */
 /* ------------------------------------------------------------------ */
 
+// Best candidates first. When the strict word-start match finds nothing
+// (a word inside a longer one, e.g. "MokshaBrand"), fall back to the
+// database's own order instead of saying nothing matches.
+function pick(rows, groups, limit) {
+  const ranked = rankDocs(rows, groups);
+  return (ranked.length ? ranked : rows.slice(0, 3)).slice(0, limit);
+}
+
 async function knowledge(user, { query, project } = {}) {
   const words = terms(query);
   if (!words.length) return fail('What should I look for?');
-  const pats = words.map(likeOf);
+  // Each word with its spellings (colours -> colour / color) for matching.
+  const groups = expandTerms(words);
+  const pats = flatAlts(groups).map(likeOf);
 
+  // The database narrows to candidates; searchText.js ranks them.
   const score = (fields) => fields
     .map(([col, weight]) => `(SELECT COUNT(*) FROM unnest($1::text[]) w(pat) WHERE ${col} ILIKE w.pat) * ${weight}`)
     .join(' + ');
@@ -117,7 +84,7 @@ async function knowledge(user, { query, project } = {}) {
   const noteParams = [pats];
   const noteSql = `
     SELECT * FROM (
-      SELECT n.id, n.title, n.content, p.name AS project, kf.name AS folder,
+      SELECT n.id, n.title, n.content, p.id AS project_id, p.name AS project, kf.name AS folder,
              to_char(n.updated_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS updated,
              ${score([['n.title', 3], ['n.content', 1], ["coalesce(kf.name, '')", 1]])} AS score
         FROM knowledge_notes n
@@ -127,12 +94,12 @@ async function knowledge(user, { query, project } = {}) {
          AND ${projectVisible(user, noteParams)}
          AND ${projectFilter(project, noteParams)}
     ) s WHERE score > 0
-    ORDER BY score DESC, updated DESC NULLS LAST LIMIT 6`;
+    ORDER BY score DESC, updated DESC NULLS LAST LIMIT 20`;
 
   const fileParams = [pats];
   const fileSql = `
     SELECT * FROM (
-      SELECT f.id, f.name, f.mime_type, p.name AS project, kf.name AS folder,
+      SELECT f.id, f.name, f.mime_type, p.id AS project_id, p.name AS project, kf.name AS folder,
              x.status AS read_status, x.content,
              ${score([['f.name', 3], ["coalesce(x.content, '')", 1], ["coalesce(kf.name, '')", 1]])} AS score
         FROM knowledge_files f
@@ -143,7 +110,7 @@ async function knowledge(user, { query, project } = {}) {
          AND ${projectVisible(user, fileParams)}
          AND ${projectFilter(project, fileParams)}
     ) s WHERE score > 0
-    ORDER BY score DESC LIMIT 5`;
+    ORDER BY score DESC LIMIT 10`;
 
   // Fallback: the same words in tasks and task comments the user can see.
   const taskParams = [pats];
@@ -182,21 +149,41 @@ async function knowledge(user, { query, project } = {}) {
     db.query(commentSql, commentParams),
   ]);
 
+  // Ranked on title + folder name; the real title is put back for the answer.
+  const noteDocs = notes.rows.map((n) => ({
+    ...n,
+    content: n.content || '',
+    realTitle: n.title,
+    title: [n.title, n.folder].filter(Boolean).join(' '),
+  }));
+  const topNotes = pick(noteDocs, groups, 6).map(({ realTitle, ...n }) => ({ ...n, title: realTitle }));
+  const topFiles = pick(
+    files.rows.map((f) => ({ ...f, title: [f.name, f.folder].filter(Boolean).join(' ') })),
+    groups,
+    5,
+  );
+
   const result = {
     searched_for: words,
-    knowledge_notes: notes.rows.map((n) => ({
+    knowledge_notes: topNotes.map((n, i) => ({
       title: n.title, project: n.project, folder: n.folder || undefined, updated: n.updated,
-      excerpt: excerpt(n.content, words), length: (n.content || '').length,
+      excerpt: excerpt(n.content, groups, { max: i < 2 ? 2 : 1 }), length: (n.content || '').length,
     })),
-    knowledge_files: files.rows.map((f) => ({
+    knowledge_files: topFiles.map((f, i) => ({
       name: f.name, project: f.project, folder: f.folder || undefined, type: f.mime_type,
       readable: f.read_status === 'ok',
-      excerpt: f.read_status === 'ok' ? excerpt(f.content, words) : undefined,
+      excerpt: f.read_status === 'ok' ? excerpt(f.content, groups, { max: i < 2 ? 2 : 1 }) : undefined,
     })),
-    tasks: tasks.rows.map(({ score: _s, description, ...t }) => ({ ...t, description: excerpt(description, words, { size: 400, max: 1 }) || undefined })),
-    task_comments: comments.rows.map(({ score: _s, content, ...c }) => ({ ...c, text: excerpt(content, words, { size: 400, max: 1 }) })),
+    tasks: tasks.rows.map(({ score: _s, description, ...t }) => ({ ...t, description: excerpt(description, groups, { size: 400, max: 1 }) || undefined })),
+    task_comments: comments.rows.map(({ score: _s, content, ...c }) => ({ ...c, text: excerpt(content, groups, { size: 400, max: 1 }) })),
   };
-  const found = notes.rows.length + files.rows.length;
+  // For the chat panel: where the answer can be found (removed before the
+  // result goes to the model; see assistantService.js).
+  result.sources = [
+    ...topNotes.map((n) => ({ kind: 'source', id: `note-${n.id}`, type: 'note', title: n.title, project: n.project, project_id: String(n.project_id) })),
+    ...topFiles.map((f) => ({ kind: 'source', id: `file-${f.id}`, type: 'file', title: f.name, project: f.project, project_id: String(f.project_id) })),
+  ];
+  const found = topNotes.length + topFiles.length;
   if (found) result.tip = 'To read a whole note or file, call knowledge_read with its title.';
   else if (tasks.rows.length || comments.rows.length) result.note = 'Nothing in the Knowledge board matches; the task/comment matches above come from the database.';
   else result.note = 'Nothing matches in the Knowledge board, tasks or comments.';
@@ -218,7 +205,7 @@ async function knowledgeRead(user, { title, project, part = 1 } = {}) {
        SELECT 'note' AS kind, n.title AS name, n.content, 'ok' AS read_status, NULL AS mime_type,
               p.name AS project, kf.name AS folder,
               to_char(n.updated_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS updated,
-              (lower(n.title) = $2) AS exact
+              (lower(n.title) = $2) AS exact, p.id::text AS project_id, n.id::text AS item_id
          FROM knowledge_notes n JOIN projects p ON p.id = n.project_id
          LEFT JOIN knowledge_folders kf ON kf.id = n.folder_id
         WHERE n.title ILIKE $1 AND p.trashed_at IS NULL AND ${vis} AND ${pf}
@@ -227,7 +214,7 @@ async function knowledgeRead(user, { title, project, part = 1 } = {}) {
               COALESCE(x.status, CASE WHEN lower(f.mime_type) IN ('application/pdf', 'text/plain', 'text/markdown') THEN 'pending' ELSE 'skipped' END),
               f.mime_type,
               p.name, kf.name, to_char(f.created_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD'),
-              (lower(f.name) = $2)
+              (lower(f.name) = $2), p.id::text, f.id::text
          FROM knowledge_files f JOIN projects p ON p.id = f.project_id
          LEFT JOIN knowledge_folders kf ON kf.id = f.folder_id
          LEFT JOIN ai_knowledge_text x ON x.file_id = f.id::text
@@ -238,7 +225,12 @@ async function knowledgeRead(user, { title, project, part = 1 } = {}) {
   if (!rows.length) return fail(`No note or file called "${name}" that you can see. Try the knowledge search.`);
   const doc = rows[0];
   const others = rows.slice(1).map((r) => `${r.name} (${r.project})`);
-  const base = { kind: doc.kind, name: doc.name, project: doc.project, folder: doc.folder || undefined, updated: doc.updated, other_matches: others.length ? others : undefined };
+  const base = {
+    kind: doc.kind, name: doc.name, project: doc.project, folder: doc.folder || undefined, updated: doc.updated,
+    other_matches: others.length ? others : undefined,
+    // For the chat panel (removed before the result goes to the model).
+    sources: [{ kind: 'source', id: `${doc.kind}-${doc.item_id}`, type: doc.kind, title: doc.name, project: doc.project, project_id: String(doc.project_id) }],
+  };
   if (doc.kind === 'file' && doc.read_status !== 'ok') {
     const why = {
       pending: 'Its text has not been read yet (it is read in the background shortly after upload).',

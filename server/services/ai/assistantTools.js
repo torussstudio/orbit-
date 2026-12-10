@@ -19,10 +19,13 @@
 const db = require('../../db');
 const { userHasTaskAccess } = require('../accessControl');
 const { LEAF_TASK, IN_LIVE_PROJECT } = require('../../utils/taskScope');
+const { STOP } = require('./searchText');
 // Loaded lazily inside the executors (they use findProjects / findMembers from here).
 const lazy = (name) => () => require(name);
 const knowledgeTools = lazy('./assistantKnowledge');
 const insightTools = lazy('./assistantInsights');
+const extraTools = lazy('./assistantExtras');
+const logTools = lazy('./assistantLogs');
 
 let presence = null;
 try { presence = require('../presence'); } catch { /* presence is optional */ }
@@ -252,7 +255,7 @@ const declarations = [
   },
   {
     name: 'people',
-    description: 'The team directory: who someone is, role, skills, location, bio, online / last seen, open tasks and upcoming birthdays. Admins also get email and phone. Leave name empty for everyone.',
+    description: 'The team directory: who someone is, role, skills, location, bio, online / last seen and upcoming birthdays. Admins also get email, phone, open task counts and every project; members only see projects they share with that person. Leave name empty for everyone.',
     parameters: {
       type: 'object',
       properties: {
@@ -374,11 +377,21 @@ async function myTasks(user, { when = 'all', stage } = {}) {
   return { today: await todayString(), count: rows.length, tasks: rows };
 }
 
+// The words of a task search ("dashboard redesign" finds "Redesign the
+// dashboard"): each word on its own, filler words left out.
+function searchWords(value) {
+  const all = [...new Set(String(value || '').toLowerCase().split(/[^\p{L}\p{N}#@._-]+/u)
+    .map((w) => w.replace(/^[._-]+|[._-]+$/g, ''))
+    .filter((w) => w.length >= 2))];
+  const useful = all.filter((w) => !STOP.has(w));
+  return (useful.length ? useful : all).slice(0, 6);
+}
+const likeWord = (word) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
 async function findTasks(user, { text: words, project, assignee, stage, priority, when = 'all', include_done: includeDone = false } = {}) {
   const params = [];
   const where = [taskVisibility(user, params), LIVE_PROJECT, LEAF_TASK];
   if (!includeDone) where.push(OPEN);
-  if (words) { params.push(`%${text(words)}%`); where.push(`(t.title ILIKE $${params.length} OR t.description ILIKE $${params.length})`); }
   if (project) { params.push(`%${text(project)}%`); where.push(`(p.name ILIKE $${params.length} OR p.client_name ILIKE $${params.length})`); }
   if (assignee) {
     params.push(`%${text(assignee)}%`);
@@ -387,12 +400,41 @@ async function findTasks(user, { text: words, project, assignee, stage, priority
   if (stage) { params.push(text(stage)); where.push(`t.stage ILIKE $${params.length}`); }
   if (priority) { params.push(text(priority)); where.push(`t.priority ILIKE $${params.length}`); }
   if (DATE_FILTERS[when]) where.push(DATE_FILTERS[when]);
-  const { rows } = await db.query(
-    `${TASK_SELECT} WHERE ${where.join(' AND ')}
-     ORDER BY t.due_date ASC NULLS LAST, t.id LIMIT 30`,
-    params,
-  );
-  return { today: await todayString(), count: rows.length, tasks: rows };
+
+  const list = words ? searchWords(text(words, 200)) : [];
+  // 'and': every word is in the title or description. 'or': any of them,
+  // the tasks with most words first (used when 'and' finds nothing).
+  const select = async (mode) => {
+    const p = [...params];
+    const w = [...where];
+    let order = 't.due_date ASC NULLS LAST, t.id';
+    if (list.length) {
+      const conds = list.map((word) => {
+        p.push(likeWord(word));
+        return `(t.title ILIKE $${p.length} OR t.description ILIKE $${p.length})`;
+      });
+      if (mode === 'and') {
+        w.push(conds.join(' AND '));
+      } else {
+        w.push(`(${conds.join(' OR ')})`);
+        order = `(${conds.map((c) => `(CASE WHEN ${c} THEN 1 ELSE 0 END)`).join(' + ')}) DESC, ${order}`;
+      }
+    }
+    const { rows } = await db.query(`${TASK_SELECT} WHERE ${w.join(' AND ')} ORDER BY ${order} LIMIT 30`, p);
+    return rows;
+  };
+  let rows = await select('and');
+  let loose = false;
+  if (!rows.length && list.length > 1) {
+    rows = await select('or');
+    loose = rows.length > 0;
+  }
+  return {
+    today: await todayString(),
+    count: rows.length,
+    tasks: rows,
+    note: loose ? 'No task has all of those words; these match some of them, best match first.' : undefined,
+  };
 }
 
 async function taskDetails(user, { task } = {}) {
@@ -462,12 +504,14 @@ async function listProjects(user) {
 
 async function people(user, { name, skill } = {}) {
   const params = [];
+  const admin = isManager(user);
   const where = ['m.active = true'];
   if (name) { params.push(`%${text(name)}%`); where.push(`m.name ILIKE $${params.length}`); }
   if (skill) { params.push(`%${text(skill)}%`); where.push(`EXISTS (SELECT 1 FROM unnest(COALESCE(m.skills, ARRAY[]::text[])) s WHERE s ILIKE $${params.length})`); }
+  if (!admin) params.push(user.id);
   const { rows } = await db.query(
     `SELECT m.id, m.name, m.role, m.skills, m.location, LEFT(m.bio, 300) AS bio,
-            ${isManager(user) ? 'm.email, m.phone,' : ''}
+            ${admin ? 'm.email, m.phone,' : ''}
             to_char(m.birthday, 'DD Mon') AS birthday,
             CASE
               WHEN m.birthday IS NULL THEN NULL
@@ -475,10 +519,11 @@ async function people(user, { name, skill } = {}) {
               ELSE (m.birthday + (EXTRACT(YEAR FROM age(${TODAY}, m.birthday))::int + 1) * interval '1 year')::date - ${TODAY}
             END AS days_to_birthday,
             to_char(m.last_seen_at AT TIME ZONE '${TZ}', 'YYYY-MM-DD HH24:MI') AS last_seen,
-            (SELECT COUNT(*)::int FROM task_assignees ta JOIN tasks t ON t.id = ta.task_id
-              WHERE ta.member_id = m.id AND ${OPEN} AND ${LEAF_TASK} AND ${IN_LIVE_PROJECT}) AS open_tasks,
+            ${admin ? `(SELECT COUNT(*)::int FROM task_assignees ta JOIN tasks t ON t.id = ta.task_id
+              WHERE ta.member_id = m.id AND ${OPEN} AND ${LEAF_TASK} AND ${IN_LIVE_PROJECT}) AS open_tasks,` : ''}
             (SELECT string_agg(p.name, ', ') FROM project_members pm JOIN projects p ON p.id = pm.project_id
-              WHERE pm.member_id = m.id AND ${LIVE_PROJECT}) AS projects
+              WHERE pm.member_id = m.id AND ${LIVE_PROJECT}${admin ? '' : `
+                AND pm.project_id IN (SELECT mine.project_id FROM project_members mine WHERE mine.member_id = $${params.length})`}) AS projects
        FROM members m
       WHERE ${where.join(' AND ')}
       ORDER BY m.role DESC, m.name LIMIT 40`,
@@ -561,7 +606,7 @@ async function activity(user, { period = 'today', project, person } = {}) {
   const params = [];
   const vis = taskVisibility(user, params);
   const where = [`(x.at AT TIME ZONE '${TZ}')::date BETWEEN ${from} AND ${to}`, vis, 'p.trashed_at IS NULL'];
-  if (project) { params.push(`%${text(project)}%`); where.push(`p.name ILIKE $${params.length}`); }
+  if (project) { params.push(`%${text(project)}%`); where.push(`(p.name ILIKE $${params.length} OR p.client_name ILIKE $${params.length})`); }
   if (person && isManager(user)) { params.push(`%${text(person)}%`); where.push(`m.name ILIKE $${params.length}`); }
   const { rows } = await db.query(
     `SELECT m.name AS who, x.kind, x.detail, t.title AS task, p.name AS project,
@@ -595,7 +640,7 @@ async function timeLogged(user, { period = 'this_week', project, member } = {}) 
     params.push(`%${text(member)}%`);
     where.push(`m.name ILIKE $${params.length}`);
   }
-  if (project) { params.push(`%${text(project)}%`); where.push(`p.name ILIKE $${params.length}`); }
+  if (project) { params.push(`%${text(project)}%`); where.push(`(p.name ILIKE $${params.length} OR p.client_name ILIKE $${params.length})`); }
   const { rows } = await db.query(
     `SELECT m.name AS member, p.name AS project, ROUND(SUM(e.minutes) / 60.0, 1)::float AS hours
        FROM time_entries e
@@ -613,7 +658,7 @@ async function reworkReport(user, { project } = {}) {
   const params = [];
   const vis = taskVisibility(user, params);
   const where = [vis, 'p.trashed_at IS NULL', LEAF_TASK, 'COALESCE(t.rework_count, 0) > 0'];
-  if (project) { params.push(`%${text(project)}%`); where.push(`p.name ILIKE $${params.length}`); }
+  if (project) { params.push(`%${text(project)}%`); where.push(`(p.name ILIKE $${params.length} OR p.client_name ILIKE $${params.length})`); }
   const [tasks, byPerson] = await Promise.all([
     db.query(`${TASK_SELECT} WHERE ${where.join(' AND ')} ORDER BY t.rework_count DESC LIMIT 15`, params),
     db.query(
@@ -660,7 +705,6 @@ const executors = {
   my_tasks: myTasks,
   find_tasks: findTasks,
   task_details: taskDetails,
-  project_status: (user, args) => knowledgeTools().projectBrief(user, args), // old name, kept for safety
   project_brief: (user, args) => knowledgeTools().projectBrief(user, args),
   list_projects: listProjects,
   people,
@@ -674,12 +718,28 @@ const executors = {
   knowledge: (user, args) => knowledgeTools().knowledge(user, args),
   knowledge_read: (user, args) => knowledgeTools().knowledgeRead(user, args),
   member_insights: (user, args) => insightTools().memberInsights(user, args),
+  app_help: (user, args) => extraTools().executors.app_help(user, args),
+  leaves: (user, args) => extraTools().executors.leaves(user, args),
+  followups: (user, args) => extraTools().executors.followups(user, args),
+  overdue_reasons: (user, args) => extraTools().executors.overdue_reasons(user, args),
+  ai_quality_report: (user, args) => logTools().qualityReport(user, args),
 };
+
+// Tools only admins get (not even declared to members).
+const ADMIN_ONLY = new Set(['ai_quality_report']);
+
+// The lookup tools this person's model call can use. Declarations of the
+// newer tools live next to their code (assistantExtras.js, assistantLogs.js).
+function declarationsFor(user) {
+  const all = [...declarations, ...extraTools().declarations, logTools().declaration];
+  return isManager(user) ? all : all.filter((d) => !ADMIN_ONLY.has(d.name));
+}
 
 // Runs one lookup. Never throws: errors go back to the model as data.
 async function run(user, name, args) {
   const fn = executors[name];
   if (!fn) return null; // not a lookup (maybe an action)
+  if (ADMIN_ONLY.has(name) && !isManager(user)) return fail('Only admins can use that.');
   try {
     return await fn(user, args && typeof args === 'object' ? args : {});
   } catch (err) {
@@ -726,4 +786,4 @@ async function snapshot(user) {
   return { scope: 'this member only', ...rows[0] };
 }
 
-module.exports = { declarations, run, cardsFrom, myTasks, snapshot, findTask, findProjects, suggestProjects, findMembers, TZ, isManager };
+module.exports = { declarations, declarationsFor, run, cardsFrom, myTasks, snapshot, findTask, findProjects, suggestProjects, findMembers, TZ, isManager };

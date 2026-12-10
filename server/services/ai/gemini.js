@@ -13,6 +13,9 @@
  *                    are simple lookups, so thinking is switched off (or set
  *                    to the lowest level the model allows). "model" leaves
  *                    the model's own default.
+ *   AI_THINKING_COMPLEX  low (default) | off. Thinking level for questions that
+ *                    need analysis (performance, comparisons, summaries); the
+ *                    rest use AI_THINKING.
  *
  * Free tier: when the main model is rate limited (429), busy (500 / 503) or
  * too slow (504), the call is retried on the lite model, and the main model
@@ -61,13 +64,13 @@ const THINKING_OPTIONS = {
 };
 const thinkingChoice = new Map(); // model -> index into the options list
 
-function thinkingOptions(model) {
-  const mode = settings().thinking;
+function thinkingOptions(model, requested) {
+  const mode = requested || settings().thinking;
   if (!THINKING_OPTIONS[mode]) return [null];
   const list = THINKING_OPTIONS[mode];
   // Gemini 2.x never knows thinkingLevel: start with the budget.
   const ordered = /gemini-2/.test(model) ? [...list.filter((o) => o && 'thinkingBudget' in o), null] : list;
-  const known = thinkingChoice.get(model);
+  const known = thinkingChoice.get(`${model}|${mode}`);
   return known === undefined ? ordered : [ordered[known]];
 }
 
@@ -80,15 +83,16 @@ function bodyFor(base, thinking) {
 }
 
 // Runs send(body) with the first thinking setting this model accepts.
-async function withThinking(model, base, send) {
-  const options = thinkingOptions(model);
+async function withThinking(model, base, send, requested) {
+  const mode = requested || settings().thinking;
+  const key = `${model}|${mode}`;
+  const options = thinkingOptions(model, requested);
   let lastError;
   for (let i = 0; i < options.length; i += 1) {
     try {
       const result = await send(bodyFor(base, options[i]));
-      if (!thinkingChoice.has(model) && options.length > 1) {
-        const full = thinkingOptions(model);
-        thinkingChoice.set(model, full.indexOf(options[i]));
+      if (!thinkingChoice.has(key) && options.length > 1) {
+        thinkingChoice.set(key, thinkingOptions(model, requested).indexOf(options[i]));
       }
       return result;
     } catch (err) {
@@ -138,10 +142,10 @@ function baseBody({ system, contents, tools, maxTokens, temperature }) {
 
 /* ---------- One-shot ---------- */
 
-async function callModel(model, body) {
+async function callModel(model, body, timeoutMs = TIMEOUT_MS) {
   const { key } = settings();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -161,23 +165,25 @@ async function callModel(model, body) {
 }
 
 /*
- * generate({ system, contents, tools, lite, maxTokens, temperature })
- * Returns { content, model } where content is the model's Content object
- * ({ role: 'model', parts: [...] }), passed back unchanged on the next turn.
+ * generate({ system, contents, tools, lite, maxTokens, temperature, timeoutMs, thinking })
+ * thinking: optional per-request mode ('off' | 'low'); default is AI_THINKING.
+ * Returns { content, model, finishReason } where content is the model's
+ * Content object ({ role: 'model', parts: [...] }), passed back unchanged on
+ * the next turn. finishReason is "MAX_TOKENS" when the answer was cut short.
  */
-async function generate({ system, contents, tools, lite = false, maxTokens = 1024, temperature = 0.4 }) {
+async function generate({ system, contents, tools, lite = false, maxTokens = 1024, temperature = 0.4, timeoutMs, thinking }) {
   if (!isEnabled()) throw fail(503, 'Orbit AI is not set up yet (no API key on the server).');
   const base = baseBody({ system, contents, tools, maxTokens, temperature });
   let lastError;
   for (const model of modelOrder(lite)) {
     try {
-      const data = await withThinking(model, base, (body) => callModel(model, body));
+      const data = await withThinking(model, base, (body) => callModel(model, body, timeoutMs), thinking);
       const content = data?.candidates?.[0]?.content;
       if (!content?.parts?.length) {
         const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason;
         throw fail(502, reason === 'SAFETY' ? 'Orbit AI could not answer that one.' : 'Orbit AI returned an empty answer. Try again.');
       }
-      return { content: { role: 'model', parts: content.parts }, model };
+      return { content: { role: 'model', parts: content.parts }, model, finishReason: data?.candidates?.[0]?.finishReason || null };
     } catch (err) {
       lastError = err;
       noteFailure(model, err);
@@ -252,7 +258,7 @@ async function streamModel(model, body, onText, signal) {
     if (!parts.length) {
       throw fail(502, finishReason === 'SAFETY' ? 'Orbit AI could not answer that one.' : 'Orbit AI returned an empty answer. Try again.');
     }
-    return { role: 'model', parts };
+    return { content: { role: 'model', parts }, finishReason };
   } catch (err) {
     if (err.name === 'AbortError') {
       if (signal?.aborted) throw fail(499, 'Stopped.', { stopped: true });
@@ -267,11 +273,11 @@ async function streamModel(model, body, onText, signal) {
 }
 
 /*
- * stream({ ...same as generate, onText, signal }) -> { content, model }
+ * stream({ ...same as generate, onText, signal }) -> { content, model, finishReason }
  * onText(piece) is called as the answer arrives. Falls back to the lite
  * model only if nothing has been streamed yet.
  */
-async function stream({ system, contents, tools, lite = false, maxTokens = 1024, temperature = 0.4, onText, signal }) {
+async function stream({ system, contents, tools, lite = false, maxTokens = 1024, temperature = 0.4, onText, signal, thinking }) {
   if (!isEnabled()) throw fail(503, 'Orbit AI is not set up yet (no API key on the server).');
   const base = baseBody({ system, contents, tools, maxTokens, temperature });
   let streamed = false;
@@ -279,8 +285,8 @@ async function stream({ system, contents, tools, lite = false, maxTokens = 1024,
   let lastError;
   for (const model of modelOrder(lite)) {
     try {
-      const content = await withThinking(model, base, (body) => streamModel(model, body, relay, signal));
-      return { content, model };
+      const { content, finishReason } = await withThinking(model, base, (body) => streamModel(model, body, relay, signal), thinking);
+      return { content, model, finishReason };
     } catch (err) {
       lastError = err;
       noteFailure(model, err);

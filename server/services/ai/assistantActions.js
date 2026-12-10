@@ -176,7 +176,7 @@ async function prepareCreateTask(user, a) {
       payload: { title, project_name: projectName, description, due_date: a.due_date || null },
       preview: {
         title: 'Send a task request to the admins',
-        lines: [`Task: ${title}`, `Project: ${projectName}`, a.due_date && `Wanted by: ${prettyDate(a.due_date)}`, description && `Details: ${description.slice(0, 140)}`].filter(Boolean),
+        lines: [`Task: ${title}`, `Project: ${projectName}`, a.due_date && `Wanted by: ${prettyDate(a.due_date)}`, description && `Details: ${description.slice(0, 600)}`].filter(Boolean),
         note: 'Members can’t create main tasks, so this goes to the admins as a request.',
       },
     };
@@ -212,7 +212,7 @@ async function prepareCreateTask(user, a) {
       payload: { title, project_name: project.name, description, due_date: a.due_date || null },
       preview: {
         title: 'Send a task request to the admins',
-        lines: [`Task: ${title}`, `Project: ${project.name}`, a.due_date && `Wanted by: ${prettyDate(a.due_date)}`, description && `Details: ${description.slice(0, 140)}`].filter(Boolean),
+        lines: [`Task: ${title}`, `Project: ${project.name}`, a.due_date && `Wanted by: ${prettyDate(a.due_date)}`, description && `Details: ${description.slice(0, 600)}`].filter(Boolean),
         note: 'Members can’t create main tasks, so this goes to the admins as a request.',
       },
     };
@@ -241,7 +241,7 @@ async function prepareCreateTask(user, a) {
         assignees.length && `Assign to: ${assignees.map((m) => m.name).join(', ')}`,
         a.due_date && `Due: ${prettyDate(a.due_date)}`,
         `Priority: ${priority}`,
-        description && `Details: ${description.slice(0, 140)}`,
+        description && `Details: ${description.slice(0, 600)}`,
       ].filter(Boolean),
     },
   };
@@ -306,7 +306,7 @@ async function prepareComment(user, a) {
   return {
     kind: 'add_comment',
     payload: { task_id: found.task.id, project_id: found.task.project_id, content },
-    preview: { title: 'Add a comment', lines: [`Task: ${found.task.title} (${found.task.project})`, `“${content.slice(0, 300)}”`] },
+    preview: { title: 'Add a comment', lines: [`Task: ${found.task.title} (${found.task.project})`, `“${content.slice(0, 1000)}”`] },
   };
 }
 
