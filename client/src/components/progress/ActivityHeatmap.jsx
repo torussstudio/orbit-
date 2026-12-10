@@ -49,6 +49,10 @@ const LEVEL_BG = [
   "var(--accent)",
 ];
 
+// Leave days and company holidays: a diagonal hatch, clearly not "no activity".
+const LEAVE_BG =
+  "repeating-linear-gradient(135deg, var(--bg-4) 0 2px, var(--bg-3) 2px 4px)";
+
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
   month: "short",
@@ -81,8 +85,9 @@ function quartiles(counts) {
   return [at(0.25), at(0.5), at(0.75)];
 }
 
-function buildGrid(today, days) {
+function buildGrid(today, days, leaveDays = []) {
   const byDay = new Map(days.map((d) => [d.day, d.count]));
+  const leaveBy = new Map(leaveDays.map((l) => [l.day, l]));
   const todayMs = parseDay(today);
   const dow = (new Date(todayMs).getUTCDay() + 6) % 7; // Monday = 0
   const firstMs = todayMs - dow * DAY_MS - (WEEKS - 1) * 7 * DAY_MS;
@@ -103,7 +108,8 @@ function buildGrid(today, days) {
       if (ms > todayMs) continue;
       const key = toIso(ms);
       const count = byDay.get(key) || 0;
-      cells.push({ key, ms, w, d, count, level: pickLevel(count, q), isToday: ms === todayMs });
+      const leave = leaveBy.get(key) || null;
+      cells.push({ key, ms, w, d, count, level: pickLevel(count, q), isToday: ms === todayMs, leave });
     }
   }
 
@@ -115,11 +121,15 @@ function buildGrid(today, days) {
 
 /*
  * Streaks count working days only: Sunday is the office day off, so it never
- * breaks a streak and never adds to one. Today stays "pending" until the day
+ * breaks a streak and never adds to one. The same goes for leave days and
+ * company holidays (`leaveDays`: [{ day }]), unless the member did work that
+ * day. Today stays "pending" until the day
  * ends: no activity yet today doesn't reset the current streak.
  */
-export function computeStreaks(today, days) {
+export function computeStreaks(today, days, leaveDays = []) {
   const byDay = new Map(days.map((d) => [d.day, d.count]));
+  const off = new Set(leaveDays.map((l) => l.day));
+  const isOff = (key) => off.has(key) && !(byDay.get(key) > 0);
   const todayMs = parseDay(today);
   const startMs = todayMs - (WEEKS * 7 - 1) * DAY_MS;
 
@@ -127,6 +137,7 @@ export function computeStreaks(today, days) {
   let run = 0;
   for (let ms = startMs; ms <= todayMs; ms += DAY_MS) {
     if (new Date(ms).getUTCDay() === 0) continue;
+    if (isOff(toIso(ms))) continue;
     if ((byDay.get(toIso(ms)) || 0) > 0) {
       run += 1;
       if (run > longest) longest = run;
@@ -139,6 +150,7 @@ export function computeStreaks(today, days) {
   let runStart = null;
   for (let ms = todayMs; ms >= startMs; ms -= DAY_MS) {
     if (new Date(ms).getUTCDay() === 0) continue;
+    if (isOff(toIso(ms))) continue;
     if ((byDay.get(toIso(ms)) || 0) > 0) {
       current += 1;
       runStart = toIso(ms);
@@ -233,6 +245,8 @@ function Legend() {
         <span key={i} className="size-[11px] rounded-[3px]" style={{ background: bg }} />
       ))}
       <span>More</span>
+      <span className="ml-2 size-[11px] rounded-[3px]" style={{ background: LEAVE_BG }} />
+      <span>Leave</span>
     </div>
   );
 }
@@ -265,9 +279,12 @@ const ActivityHeatmap = memo(function ActivityHeatmap({ memberId }) {
     return () => c.abort();
   }, [load]);
 
-  const grid = useMemo(() => (data ? buildGrid(data.today, data.days || []) : null), [data]);
+  const grid = useMemo(
+    () => (data ? buildGrid(data.today, data.days || [], data.leave_days || []) : null),
+    [data],
+  );
   const streaks = useMemo(
-    () => (data?.today ? computeStreaks(data.today, data.days || []) : null),
+    () => (data?.today ? computeStreaks(data.today, data.days || [], data.leave_days || []) : null),
     [data],
   );
 
@@ -372,7 +389,7 @@ const ActivityHeatmap = memo(function ActivityHeatmap({ memberId }) {
                   style={{
                     gridColumn: c.w + 2,
                     gridRow: c.d + 2,
-                    background: LEVEL_BG[c.level],
+                    background: c.leave && c.count === 0 ? LEAVE_BG : LEVEL_BG[c.level],
                     outline: c.isToday ? "1.5px solid var(--text-3)" : undefined,
                   }}
                   onMouseEnter={(e) => showTip(e, c)}
@@ -388,7 +405,11 @@ const ActivityHeatmap = memo(function ActivityHeatmap({ memberId }) {
               role="tooltip"
             >
               <b className="font-semibold">
-                {hover.cell.count === 0
+                {hover.cell.leave && hover.cell.count === 0
+                  ? hover.cell.leave.is_holiday
+                    ? `Holiday${hover.cell.leave.note ? `: ${hover.cell.leave.note}` : ""}`
+                    : "On leave"
+                  : hover.cell.count === 0
                   ? "No activity"
                   : `${hover.cell.count} ${hover.cell.count === 1 ? "activity" : "activities"}`}
               </b>{" "}

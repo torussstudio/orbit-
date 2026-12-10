@@ -180,7 +180,7 @@ function Linkified({ text, query = '' }) {
 function Notice({ icon = 'alert', title, children, action }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-      <span className="mb-1 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-light)] text-[color:var(--accent)] shadow-[0_14px_30px_-16px_var(--accent)]">
+      <span className="mb-1 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-light)] text-[color:var(--accent)]">
         <Icon name={icon} className="h-6 w-6" />
       </span>
       <h2 className="text-base font-semibold tracking-tight text-[color:var(--text)]">{title}</h2>
@@ -839,7 +839,7 @@ function Thread({ conversationId, memberId, header, onBack, onActivity, forwardT
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="h-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain bg-[var(--bg)] bg-[radial-gradient(45%_35%_at_100%_0%,var(--accent-light),transparent)] px-3 py-4 sm:px-5"
+          className="h-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain bg-[var(--bg)] px-3 py-4 sm:px-5"
           role="log"
           aria-live="polite"
           aria-relevant="additions"
@@ -914,7 +914,7 @@ function Thread({ conversationId, memberId, header, onBack, onActivity, forwardT
           <button
             type="button"
             onClick={jumpToBottom}
-            className={`absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[0_10px_24px_-10px_var(--accent)] transition duration-200 hover:brightness-110 active:scale-95 ${FOCUS_RING}`}
+            className={`absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-white transition duration-200 hover:brightness-110 active:scale-95 ${FOCUS_RING}`}
           >
             New messages
             <Icon name="down" className="h-3.5 w-3.5" />
@@ -964,7 +964,7 @@ function Thread({ conversationId, memberId, header, onBack, onActivity, forwardT
               e.preventDefault();
               send();
             }}
-            className="flex min-w-0 items-end gap-1 rounded-2xl border border-[color:var(--border)] bg-[var(--bg-3)] p-1.5 transition duration-200 focus-within:border-[color:var(--accent)] focus-within:ring-4 focus-within:ring-[color:var(--accent-light)]"
+            className="flex min-w-0 items-end gap-1 rounded-2xl border border-[color:var(--border)] bg-[var(--bg-3)] p-1.5 transition duration-200 focus-within:border-[color:var(--accent)] focus-within:ring-[color:var(--accent-light)]"
           >
             <input ref={fileInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/svg+xml,application/pdf,application/zip,.ai,.psd,.svg,.zip" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} className="hidden" />
             {files.length > 0 && (
@@ -1007,7 +1007,7 @@ function Thread({ conversationId, memberId, header, onBack, onActivity, forwardT
               type="submit"
               disabled={(!draft.trim() && !files.length && !editing?.attachments?.length) || loading || Boolean(error) || uploading}
               aria-label={editing ? 'Save edit' : 'Send message'}
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-white shadow-[0_8px_18px_-8px_var(--accent)] transition duration-200 hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${FOCUS_RING}`}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-white transition duration-200 hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${FOCUS_RING}`}
             >
               {uploading ? <span className="animate-pulse text-xs">…</span> : <Icon name="send" className="h-[18px] w-[18px]" />}
             </button>
@@ -1036,7 +1036,7 @@ function Thread({ conversationId, memberId, header, onBack, onActivity, forwardT
       {profileOpen && !header.team && (
         <Motion preset="overlay" className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileOpen(false); }}>
           <Motion as="section" preset="dialog" role="dialog" aria-modal="true" aria-label={`${header.title} profile`} className="w-full max-w-sm overflow-hidden rounded-3xl border border-[color:var(--border)] bg-[var(--bg-2)] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.6)]">
-            <div className="relative grid min-h-56 place-items-center bg-[var(--bg-3)] bg-[radial-gradient(70%_80%_at_50%_0%,var(--accent-light),transparent)] p-6">
+            <div className="relative grid min-h-56 place-items-center bg-[var(--bg-3)] p-6">
               <button type="button" aria-label="Close profile" onClick={() => setProfileOpen(false)} className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-xl bg-black/35 text-white transition duration-200 hover:bg-black/50 active:scale-95 ${FOCUS_RING}`}><Icon name="close" className="h-4 w-4" /></button>
               {header.avatarUrl
                 ? <img src={header.avatarUrl} alt={`${header.title} profile`} className="h-40 w-40 rounded-[2rem] object-cover shadow-[0_24px_50px_-20px_rgba(0,0,0,0.55)]" />
@@ -1051,7 +1051,7 @@ function Thread({ conversationId, memberId, header, onBack, onActivity, forwardT
               {header.subtitle && <p className="mt-3 text-sm text-[color:var(--text-3)]">{header.subtitle}</p>}
               <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--text-3)]">About</p>
               <p className="mt-1 whitespace-pre-wrap break-words rounded-xl bg-[var(--bg-3)] px-3.5 py-3 text-sm leading-relaxed text-[color:var(--text-2)]">{header.bio?.trim() || 'No description added yet.'}</p>
-              <button type="button" onClick={() => setProfileOpen(false)} className={`mt-5 w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_22px_-10px_var(--accent)] transition duration-200 hover:brightness-110 active:scale-[0.98] ${FOCUS_RING}`}>Back to chat</button>
+              <button type="button" onClick={() => setProfileOpen(false)} className={`mt-5 w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition duration-200 hover:brightness-110 active:scale-[0.98] ${FOCUS_RING}`}>Back to chat</button>
             </div>
           </Motion>
         </Motion>
@@ -1344,7 +1344,7 @@ function ManagerInbox() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search members"
                 aria-label="Search members"
-                className="h-10 w-full rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] pl-9 pr-3 text-[16px] text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] focus:ring-4 focus:ring-[color:var(--accent-light)] sm:text-sm"
+                className="h-10 w-full rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] pl-9 pr-3 text-[16px] text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] focus:ring-[color:var(--accent-light)] sm:text-sm"
               />
             </label>
           </div>

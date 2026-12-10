@@ -50,7 +50,7 @@ const numberCls = [
 
 /* Cards: hairline ring plus a soft shadow tinted with the accent hue. */
 const cardCls =
-  'rounded-2xl bg-[var(--bg-2)] shadow-[0_0_0_1px_var(--border),0_18px_40px_-24px_color-mix(in_srgb,var(--accent)_30%,transparent)]';
+  'rounded-2xl bg-[var(--bg-2)] shadow-[0_0_0_1px_var(--border)]';
 
 /* Small section label inside the form. */
 const groupCls = 'text-[11px] font-medium tracking-[0.06em] text-[color:var(--text-3)]';

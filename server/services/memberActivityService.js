@@ -211,6 +211,9 @@ async function getIdleToday() {
               WHERE n.member_id = m.id AND n.type = 'admin_nudge') AS last_nudged_at
        FROM members m
       WHERE m.active = true AND m.role = 'member'
+        AND NOT EXISTS (SELECT 1 FROM leave_days l
+                         WHERE l.leave_date = ${TODAY_DATE}
+                           AND (l.member_id IS NULL OR l.member_id = m.id))
         AND NOT EXISTS (SELECT 1 FROM task_activity a
                          WHERE a.actor_id = m.id AND a.created_at >= ${TODAY_START})
         AND NOT EXISTS (SELECT 1 FROM task_comments c

@@ -533,7 +533,7 @@ const StatusPanel = memo(function StatusPanel({ stages, stageIdx, doneSubs, tota
                   filled
                     ? "bg-[color:var(--c)] border-[color:var(--c)]"
                     : "bg-[color:var(--bg-2)] border-[color:var(--bg-4)]",
-                  current && "shadow-[0_0_0_4px_color-mix(in_srgb,var(--c)_22%,transparent)]",
+                  current && "",
                 )}
               >
               </span>
@@ -797,7 +797,7 @@ const MoveStagePanel = memo(function MoveStagePanel({
               className={cx(
                 STAGEBAR_BTN,
                 pressed
-                  ? "text-[color:var(--text)] bg-[color:var(--bg-2)] shadow-[0_1px_2px_rgba(15,23,42,0.12),0_8px_16px_-10px_color-mix(in_srgb,var(--c)_70%,transparent)]"
+                  ? "text-[color:var(--text)] bg-[color:var(--bg-2)] shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
                   : "text-[color:var(--text-2)] enabled:hover:bg-[color:color-mix(in_srgb,var(--bg-2)_55%,transparent)] enabled:hover:text-[color:var(--text)]",
               )}
               style={stageVars(s)}
@@ -929,9 +929,74 @@ const DetailsPanel = memo(function DetailsPanel({ details }) {
   );
 });
 
+function fmtMins(m) {
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h && r) return `${h}h ${r}m`;
+  return h ? `${h}h` : `${r}m`;
+}
+
+const TimeLoggedPanel = memo(function TimeLoggedPanel({ taskId, isManager }) {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setData(null);
+    setFailed(false);
+    api
+      .get(`/time-log/task/${taskId}`)
+      .then((r) => alive && setData(r.data))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [taskId]);
+
+  if (failed) return null;
+
+  return (
+    <Panel
+      title="Time logged"
+      extraHead={data && data.total_minutes > 0 ? <Chip>{fmtMins(data.total_minutes)} total</Chip> : null}
+    >
+      {!data && <p className={NOTE}>Loading…</p>}
+      {data && data.days.length === 0 && <p className={NOTE}>No time logged on this task.</p>}
+      {data && data.days.length > 0 && (
+        <ul className="m-0 p-0 list-none">
+          {data.days.map((d) => (
+            <li
+              key={d.work_date}
+              className="py-2.5 border-b border-[color:var(--border)] text-[13px] last:border-b-0 last:pb-0"
+            >
+              <div className="flex justify-between gap-3">
+                <span className="text-[color:var(--text-2)] tabular-nums">{formatDate(d.work_date)}</span>
+                <span className="font-medium text-[color:var(--text)] tabular-nums">{fmtMins(d.minutes)}</span>
+              </div>
+              {isManager &&
+                d.entries.map((e) => (
+                  <div
+                    key={e.id}
+                    className="flex justify-between gap-3 mt-0.5 text-xs text-[color:var(--text-3)]"
+                  >
+                    <span className="truncate">{e.member_name}</span>
+                    <span className="tabular-nums">{fmtMins(e.minutes)}</span>
+                  </div>
+                ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {data?.own_only && data.days.length > 0 && (
+        <p className={cx(NOTE, "mt-2")}>Your own logged time</p>
+      )}
+    </Panel>
+  );
+});
+
 const ActivityItem = memo(function ActivityItem({ activity: a }) {
   return (
-    <li className="relative pb-3.5 pl-[18px] text-xs [overflow-wrap:anywhere] last:pb-0 before:content-[''] before:absolute before:left-0 before:top-[5px] before:size-[7px] before:rounded-full before:bg-[color:var(--text-3)] first:before:bg-[color:var(--accent)] first:before:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_20%,transparent)] after:content-[''] after:absolute after:left-[3px] after:top-[15px] after:-bottom-[3px] after:w-px after:bg-[color:var(--border)] last:after:hidden">
+    <li className="relative pb-3.5 pl-[18px] text-xs [overflow-wrap:anywhere] last:pb-0 before:content-[''] before:absolute before:left-0 before:top-[5px] before:size-[7px] before:rounded-full before:bg-[color:var(--text-3)] first:before:bg-[color:var(--accent)] after:content-[''] after:absolute after:left-[3px] after:top-[15px] after:-bottom-[3px] after:w-px after:bg-[color:var(--border)] last:after:hidden">
       <span className="font-medium text-[color:var(--accent)]">{a.actor_name}</span>
       <span className="text-[color:var(--text-2)]"> {a.action}</span>
       {a.meta?.from && (
@@ -1521,6 +1586,7 @@ export default function TaskDetail() {
 
             <aside className={COL} aria-label="Task details">
               <DetailsPanel details={details} />
+              <TimeLoggedPanel taskId={taskId} isManager={isManager} />
               <ActivityPanel activity={task.activity} />
             </aside>
           </div>

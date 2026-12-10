@@ -284,6 +284,18 @@ app.use(
   knowledgeRoutes,
 );
 
+/*
+ * Project follow-ups (assigned reminders, separate from tasks).
+ */
+app.use(
+  "/api/followups",
+  require("./routes/followups"),
+);
+app.use(
+  "/api/leaves",
+  require("./routes/leaves"),
+);
+
 app.use(
   "/api/dashboard",
   dashboardRoutes,
@@ -453,6 +465,16 @@ const {
 } = require("./utils/deadlineReminder");
 
 scheduleDeadlineReminders();
+
+/*
+ * Follow-up reminders (due today / overdue). On by default; off with
+ * FOLLOWUP_REMINDERS_ENABLED=false.
+ */
+const {
+  scheduleFollowupReminders,
+} = require("./utils/followupReminder");
+
+scheduleFollowupReminders();
 
 /*
  * Cleanup of old refresh-token rows is OFF

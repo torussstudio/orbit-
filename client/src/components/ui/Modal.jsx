@@ -197,7 +197,7 @@ export default function Modal({ title, onClose, children, size = 'lg' }) {
       onMouseDown={handleOverlayMouseDown}
       onClick={handleOverlayClick}
       style={{ zIndex: MODAL_Z_INDEX }}
-      className="fixed inset-0 flex items-center justify-center overflow-y-auto bg-[rgba(30,27,75,0.45)] p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 flex items-center justify-center overflow-y-auto bg-[rgba(0,0,0,0.5)] p-4 backdrop-blur-[2px]"
     >
       <div
         ref={dialogRef}
@@ -207,7 +207,7 @@ export default function Modal({ title, onClose, children, size = 'lg' }) {
         tabIndex={-1}
         className={`relative flex max-h-[calc(100dvh-2rem)] w-full ${
           SIZE_CLASSES[size] || SIZE_CLASSES.lg
-        } flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-2)] shadow-[0_24px_60px_-16px_rgba(49,46,129,0.35)] outline-none`}
+        } flex-col rounded-2xl border border-[var(--border)] bg-[var(--bg-2)] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.35)] outline-none`}
       >
         <div className="flex items-start justify-between gap-4 px-6 pb-3 pt-5">
           <h2

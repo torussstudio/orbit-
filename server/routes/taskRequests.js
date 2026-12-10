@@ -138,6 +138,61 @@ router.post('/:id/cancel', authenticate, async (req, res) => {
   }
 });
 
+// PUT /task-requests/:id: the member edits their own pending or declined
+// request (a declined one is resubmitted).
+router.put('/:id', authenticate, async (req, res) => {
+  const id = validId(req, res);
+  if (!id) return;
+  try {
+    res.json(await taskRequestService.editRequest(id, req.user, req.body));
+  } catch (err) {
+    sendError(res, err, 'PUT /task-requests/:id', 'Could not save your changes.');
+  }
+});
+
+// POST /task-requests/:id/change: the member asks for a change to an
+// approved request. DELETE withdraws it.
+router.post('/:id/change', authenticate, async (req, res) => {
+  const id = validId(req, res);
+  if (!id) return;
+  try {
+    res.status(201).json(await taskRequestService.proposeChange(id, req.user, req.body));
+  } catch (err) {
+    sendError(res, err, 'POST /task-requests/:id/change', 'Could not send the change request.');
+  }
+});
+
+router.delete('/:id/change', authenticate, async (req, res) => {
+  const id = validId(req, res);
+  if (!id) return;
+  try {
+    res.json(await taskRequestService.withdrawChange(id, req.user));
+  } catch (err) {
+    sendError(res, err, 'DELETE /task-requests/:id/change', 'Could not withdraw the change request.');
+  }
+});
+
+// Managers review a change request.
+router.post('/:id/change/approve', authenticate, requireManager, async (req, res) => {
+  const id = validId(req, res);
+  if (!id) return;
+  try {
+    res.json(await taskRequestService.approveChange(id, req.user, { note: req.body?.note }));
+  } catch (err) {
+    sendError(res, err, 'POST /task-requests/:id/change/approve', 'Could not approve the change.');
+  }
+});
+
+router.post('/:id/change/reject', authenticate, requireManager, async (req, res) => {
+  const id = validId(req, res);
+  if (!id) return;
+  try {
+    res.json(await taskRequestService.rejectChange(id, req.user, { note: req.body?.note }));
+  } catch (err) {
+    sendError(res, err, 'POST /task-requests/:id/change/reject', 'Could not reject the change.');
+  }
+});
+
 // DELETE /task-requests/:id: managers remove a request (spam, duplicates).
 router.delete('/:id', authenticate, requireManager, async (req, res) => {
   const id = validId(req, res);

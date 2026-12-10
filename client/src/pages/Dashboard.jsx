@@ -681,12 +681,6 @@ const ActivityChart = memo(function ActivityChart({ activity }) {
 
   return (
     <section className="card relative mb-5 overflow-hidden" aria-labelledby="activity-heading">
-      {/* ambient glow: depth without a hard edge */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-28 -right-24 size-80 rounded-full bg-[color:var(--accent)] opacity-[0.07] blur-3xl"
-      />
-
       <div className="relative">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
           <div>

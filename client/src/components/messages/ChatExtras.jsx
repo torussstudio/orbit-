@@ -489,7 +489,7 @@ export function ChatSearchBar({ searchUrl, onClose, onJump, onQueryChange }) {
           onKeyDown={onKeyDown}
           placeholder="Search this chat"
           aria-label="Search this chat"
-          className="h-9 w-full rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] pl-9 pr-3 text-[16px] text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] focus:ring-4 focus:ring-[color:var(--accent-light)] sm:text-sm"
+          className="h-9 w-full rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] pl-9 pr-3 text-[16px] text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] focus:ring-[color:var(--accent-light)] sm:text-sm"
         />
       </div>
       <span

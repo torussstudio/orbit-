@@ -41,7 +41,7 @@ const SURFACE =
 const NUM = 'tabular-nums [font-feature-settings:"tnum","cv11"]';
 const LABEL = 'text-[11px] font-medium uppercase tracking-[0.06em] text-[color:var(--text-3)]';
 const INPUT =
-  'h-9 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] focus-visible:border-[color:var(--accent)] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:outline-none';
+  'h-9 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] focus-visible:border-[color:var(--accent)] focus-visible:outline-none';
 const BTN =
   'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-medium no-underline transition-[background-color,color,border-color,opacity] duration-200 disabled:cursor-not-allowed disabled:opacity-50';
 const QUIET_BTN = `${BTN} border-[color:var(--border)] bg-[color:var(--bg-2)] text-[color:var(--text-2)] hover:border-[color:var(--border-bright)] hover:bg-[color:var(--bg-3)] hover:text-[color:var(--text)] ${FOCUS}`;

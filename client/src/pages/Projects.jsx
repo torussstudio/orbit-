@@ -53,7 +53,7 @@
 // const CARD =
 //   'relative flex flex-col rounded-[14px] border border-[color:var(--border)] bg-[color:var(--bg-2)] px-[18px] pb-3.5 pt-[18px] transition-[transform,border-color,box-shadow] duration-200 motion-reduce:transition-none focus-within:border-[color:var(--accent)]';
 // const CARD_HOVER =
-//   'hover:-translate-y-0.5 hover:border-[color:color-mix(in_srgb,var(--accent)_45%,var(--border))] hover:shadow-[0_10px_28px_-14px_color-mix(in_srgb,var(--accent)_40%,transparent)]';
+//   'hover:-translate-y-0.5 hover:border-[color:color-mix(in_srgb,var(--accent)_45%,var(--border))]';
 // const PULSE = 'animate-pulse [animation-duration:1.4s] [animation-timing-function:ease-in-out] motion-reduce:animate-none';
 // const BAR = 'rounded-md bg-[color:var(--bg-4)]';
 // const TRACK = 'h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-4)]';
@@ -573,7 +573,7 @@
 //                 onChange={(e) => setQuery(e.target.value)}
 //                 placeholder="Search by project or client"
 //                 aria-label="Search projects"
-//                 className="h-[38px] w-full rounded-[10px] border border-[color:var(--border)] bg-[color:var(--bg-2)] pl-9 pr-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] motion-reduce:transition-none focus-visible:border-[color:var(--accent)] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_22%,transparent)] focus-visible:outline-none"
+//                 className="h-[38px] w-full rounded-[10px] border border-[color:var(--border)] bg-[color:var(--bg-2)] pl-9 pr-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] motion-reduce:transition-none focus-visible:border-[color:var(--accent)] focus-visible:outline-none"
 //               />
 //             </label>
 //             {archived.length > 0 && (
@@ -779,7 +779,7 @@ const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4';
 const CARD =
   'relative flex flex-col rounded-[14px] border border-[color:var(--border)] bg-[color:var(--bg-2)] px-[18px] pb-3.5 pt-[18px] transition-[transform,border-color,box-shadow] duration-200 motion-reduce:transition-none focus-within:border-[color:var(--accent)]';
 const CARD_HOVER =
-  'hover:-translate-y-0.5 hover:border-[color:color-mix(in_srgb,var(--accent)_45%,var(--border))] hover:shadow-[0_10px_28px_-14px_color-mix(in_srgb,var(--accent)_40%,transparent)]';
+  'hover:-translate-y-0.5 hover:border-[color:color-mix(in_srgb,var(--accent)_45%,var(--border))]';
 const PULSE = 'animate-pulse [animation-duration:1.4s] [animation-timing-function:ease-in-out] motion-reduce:animate-none';
 const BAR = 'rounded-md bg-[color:var(--bg-4)]';
 const TRACK = 'h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-4)]';
@@ -1407,7 +1407,7 @@ export default function Projects() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by project or client"
                 aria-label="Search projects"
-                className="h-[38px] w-full rounded-[10px] border border-[color:var(--border)] bg-[color:var(--bg-2)] pl-9 pr-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] motion-reduce:transition-none focus-visible:border-[color:var(--accent)] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_22%,transparent)] focus-visible:outline-none"
+                className="h-[38px] w-full rounded-[10px] border border-[color:var(--border)] bg-[color:var(--bg-2)] pl-9 pr-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] motion-reduce:transition-none focus-visible:border-[color:var(--accent)] focus-visible:outline-none"
               />
             </label>
             <div className="flex flex-wrap items-center gap-1">

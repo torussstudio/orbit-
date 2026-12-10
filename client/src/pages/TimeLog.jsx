@@ -392,7 +392,7 @@ const BAR = 'rounded-md bg-[color:var(--bg-4)]';
 const MONO = 'tabular-nums [font-feature-settings:"tnum","cv11"]';
 const LABEL = 'text-[11px] font-medium tracking-[0.01em] text-[color:var(--text-3)]';
 const INPUT =
-  'h-9 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] motion-reduce:transition-none focus-visible:border-[color:var(--accent)] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:outline-none';
+  'h-9 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] motion-reduce:transition-none focus-visible:border-[color:var(--accent)] focus-visible:outline-none';
 const QUIET_BTN =
   'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[12.5px] font-medium text-[color:var(--text-2)] no-underline transition-[background-color,color,border-color,transform] duration-200 hover:border-[color:var(--border-bright)] hover:bg-[color:var(--bg-3)] hover:text-[color:var(--text)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 motion-reduce:transition-none';
 
@@ -699,15 +699,6 @@ function SummaryBand({ totalMinutes, miscMinutes, entryCount, taskCount, countLa
       className={cx(SURFACE, 'tl-rise relative mb-6 overflow-hidden')}
       aria-label="Summary"
     >
-      {/* soft accent light from the top left */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 11%, transparent) 0%, transparent 46%), radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--accent-2) 6%, transparent) 0%, transparent 50%)',
-        }}
-      />
       <div className="relative grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <div className="min-w-0">
           <div className="flex items-center gap-2">

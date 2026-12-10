@@ -10,7 +10,7 @@ import Loader from '../components/ui/Loader';
 const RESEND_SECONDS = 60;
 
 const INPUT_CLASS =
-  'w-full bg-white/60 border border-white/80 rounded-2xl pl-10 py-[9px] text-[#14163b] font-[var(--font-body)] text-[16px] placeholder:text-[#8b8fa8] outline-none shadow-[0_2px_10px_rgba(124,92,255,0.06)] transition-all focus:bg-white/80 focus:border-[#6366f1] focus:ring-4 focus:ring-[#6366f1]/15';
+  'w-full bg-white/60 border border-white/80 rounded-2xl pl-10 py-[9px] text-[#14163b] font-[var(--font-body)] text-[16px] placeholder:text-[#8b8fa8] outline-none transition-all focus:bg-white/80 focus:border-[#6366f1]';
 
 const LABEL_CLASS =
   'block text-[12px] text-[#14163b] mb-1 pl-1 font-semibold';
@@ -185,9 +185,6 @@ function BackgroundArt() {
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       <style>{ART_CSS}</style>
 
-      {/* soft glow behind the card */}
-      <div className="orbit-glow absolute left-1/2 top-1/2 h-[520px] w-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#8b5cf6]/20 blur-3xl" />
-
       {/* thin orbit lines */}
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 600" preserveAspectRatio="none" fill="none">
         <g className="orbit-flow" stroke="#7c3aed" strokeOpacity="0.32" strokeWidth="1" vectorEffect="non-scaling-stroke">
@@ -203,8 +200,8 @@ function BackgroundArt() {
       <GlassRing id="ring-tr" className="orbit-ring-b absolute -top-36 -right-40 w-[340px] sm:w-[520px] opacity-80" />
 
       {/* floating cubes */}
-      <GlassCube className="orbit-cube-a absolute left-[22%] top-[20%] hidden h-14 w-14 drop-shadow-[0_8px_16px_rgba(124,58,237,0.25)] md:block" />
-      <GlassCube className="orbit-cube-b absolute right-[18%] top-[62%] hidden h-14 w-14 drop-shadow-[0_8px_16px_rgba(124,58,237,0.25)] md:block" />
+      <GlassCube className="orbit-cube-a absolute left-[22%] top-[20%] hidden h-14 w-14 md:block" />
+      <GlassCube className="orbit-cube-b absolute right-[18%] top-[62%] hidden h-14 w-14 md:block" />
     </div>
   );
 }
@@ -328,11 +325,11 @@ export default function Login() {
 
       <div className="relative flex min-h-screen min-h-[100dvh] items-center justify-center p-3">
         <div className="relative w-full max-w-[380px] my-auto">
-          <div className="rounded-[24px] border border-white/70 bg-white/45 px-5 pb-6 pt-6 shadow-[0_24px_60px_rgba(124,92,255,0.22)] backdrop-blur-2xl">
+          <div className="rounded-[24px] border border-white/70 bg-white/45 px-5 pb-6 pt-6 backdrop-blur-2xl">
 
             {/* Brand */}
             <div className="flex flex-col items-center text-center">
-              <div className="flex h-[48px] w-[48px] items-center justify-center rounded-[14px] border border-white/80 bg-white/60 shadow-[0_8px_20px_rgba(124,92,255,0.25)] backdrop-blur">
+              <div className="flex h-[48px] w-[48px] items-center justify-center rounded-[14px] border border-white/80 bg-white/60 backdrop-blur">
                 <img src="/assets/images/orbit-logo-transparent.png" alt="Orbit" className="h-[26px] w-[26px] object-contain" />
               </div>
               <div className="mt-3 flex items-center gap-2 text-[15px] leading-none">

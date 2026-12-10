@@ -33,7 +33,7 @@ export function ChatAttachmentCard({ file, onOpen }) {
           <img src={file.secure_url} alt={name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover/preview:scale-[1.03]" />
         ) : (
           <span className="flex h-full w-full flex-col items-center justify-center gap-2 px-3 text-center text-[color:var(--text-2)] transition duration-200 group-hover/preview:bg-black/5">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--bg-2)] text-[color:var(--accent)] shadow-[0_10px_22px_-14px_var(--accent)]">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--bg-2)] text-[color:var(--accent)]">
               <Icon name="file" className="h-6 w-6" />
             </span>
             <span className="line-clamp-2 max-w-full break-all text-xs font-medium tracking-tight">{name}</span>
@@ -98,7 +98,7 @@ export function ChatMediaPreview({ file, onClose }) {
           <a
             href={attachmentDownloadUrl(file.secure_url)}
             download={name}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_var(--accent)] transition duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--bg-2)]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 text-xs font-semibold text-white transition duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--bg-2)]"
           >
             <Icon name="download" className="h-3.5 w-3.5" />Download
           </a>

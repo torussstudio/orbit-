@@ -4,6 +4,7 @@ const timeLogController = require("../controllers/timeLogController");
 
 // Members: their own Time Log form and history. The server picks the member
 // from the session, never from the body.
+router.get("/task/:taskId", auth, timeLogController.getTaskSummary);
 router.get("/my/options", auth, timeLogController.getMyOptions);
 router.post("/entries", auth, timeLogController.createEntry);
 router.get("/my/entries", auth, timeLogController.getMyEntries);

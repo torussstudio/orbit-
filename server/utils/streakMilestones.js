@@ -58,11 +58,13 @@ function previousDay(day) {
   return date.toISOString().slice(0, 10);
 }
 
-// Working days in a row ending today. `days` is a Set of YYYY-MM-DD with activity.
-function streakEndingToday(today, days) {
+// Working days in a row ending today. `days` is a Set of YYYY-MM-DD with
+// activity; `off` is a Set of leave / holiday days, skipped like Sundays.
+function streakEndingToday(today, days, off = new Set()) {
   let streak = 0;
   for (let day = today, guard = 0; guard < LOOKBACK_DAYS; day = previousDay(day), guard += 1) {
     if (dayOfWeek(day) === 0) continue; // Sunday: skipped
+    if (off.has(day) && !days.has(day)) continue; // leave / holiday: skipped
     if (!days.has(day)) break;
     streak += 1;
   }
@@ -116,9 +118,33 @@ async function runStreakMilestones(options = {}) {
       byMember.get(key).days.add(row.day);
     }
 
+    // Leave days and company holidays for these members.
+    const leaveByMember = new Map();
+    const holidays = new Set();
+    if (byMember.size) {
+      const { rows: leaves } = await db.query(
+        `SELECT l.member_id, to_char(l.leave_date, 'YYYY-MM-DD') AS day
+           FROM leave_days l
+          WHERE l.leave_date >= ($1::date - ${LOOKBACK_DAYS})
+            AND l.leave_date <= $1::date
+            AND (l.member_id IS NULL OR l.member_id::text = ANY($2::text[]))`,
+        [now.day, [...byMember.keys()]],
+      );
+      for (const row of leaves) {
+        if (row.member_id == null) {
+          holidays.add(row.day);
+        } else {
+          const key = String(row.member_id);
+          if (!leaveByMember.has(key)) leaveByMember.set(key, new Set());
+          leaveByMember.get(key).add(row.day);
+        }
+      }
+    }
+
     let sent = 0;
     for (const { id, days } of byMember.values()) {
-      const streak = streakEndingToday(now.day, days);
+      const off = new Set([...holidays, ...(leaveByMember.get(String(id)) || [])]);
+      const streak = streakEndingToday(now.day, days, off);
       if (!MILESTONES.includes(streak)) continue;
 
       const notification = await createNotification(

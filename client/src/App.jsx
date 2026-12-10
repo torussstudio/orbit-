@@ -18,6 +18,7 @@ const Clusters = lazy(() => import('./pages/Clusters'));
 const ClusterDetail = lazy(() => import('./pages/ClusterDetail'));
 const Credentials = lazy(() => import('./pages/Credentials'));
 const Knowledge = lazy(() => import('./pages/Knowledge'));
+const Followups = lazy(() => import('./pages/Followups'));
 const Members = lazy(() => import('./pages/Members'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const InReview = lazy(() => import('./pages/InReview'));
@@ -54,6 +55,8 @@ export default function App() {
             <Route path="projects/:id/clusters/:clusterId" element={<RequireManager><Suspense fallback={<SuspenseFallback />}><ClusterDetail /></Suspense></RequireManager>} />
             <Route path="projects/:id/credentials" element={<RequireManager><Suspense fallback={<SuspenseFallback />}><Credentials /></Suspense></RequireManager>} />
             <Route path="projects/:id/knowledge" element={<RequireManager><Suspense fallback={<SuspenseFallback />}><Knowledge /></Suspense></RequireManager>} />
+            {/* Managers: every project's follow-ups. Members: only the ones assigned to them (the server scopes it). */}
+            <Route path="followups" element={<Suspense fallback={<SuspenseFallback />}><Followups /></Suspense>} />
             <Route path="tasks-view" element={<Suspense fallback={<SuspenseFallback />}><TaskView /></Suspense>} />
             <Route path="task-request" element={<Suspense fallback={<SuspenseFallback />}><TaskRequest /></Suspense>} />
             <Route path="members" element={<RequireManager><Suspense fallback={<SuspenseFallback />}><Members /></Suspense></RequireManager>} />

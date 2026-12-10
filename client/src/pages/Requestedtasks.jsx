@@ -224,7 +224,20 @@ const btnGhost = `${btnBase} text-[color:var(--text-2)] shadow-[0_0_0_1px_var(--
 const btnDanger = `${btnBase} bg-[var(--danger)] text-white hover:brightness-110 ${focusRing}`;
 
 // Approve / Decline for a pending row; status + outcome for a handled row.
-function RowActions({ r, onApprove, onDecline, onDelete, compact = false }) {
+function RowActions({ r, onApprove, onDecline, onDelete, onReviewChange, compact = false }) {
+  if (r.pending_change) {
+    return (
+      <div className={`flex items-center gap-2 ${compact ? '' : 'justify-end'}`}>
+        <span className="inline-flex shrink-0 items-center rounded-md bg-[color:color-mix(in_srgb,var(--warning)_14%,transparent)] px-2 py-1 text-[11px] font-semibold text-[color:var(--warning)]">
+          Change requested
+        </span>
+        <button type="button" className={btnPrimary} onClick={() => onReviewChange(r)}>
+          Review change
+        </button>
+      </div>
+    );
+  }
+
   if (r.status === 'pending') {
     return (
       <div className={`flex items-center gap-2 ${compact ? '' : 'justify-end'}`}>
@@ -571,6 +584,97 @@ function DeclineModal({ request, onClose, onDone }) {
   );
 }
 
+/* ---------- review a change the member asked for after approval ---------- */
+
+function ChangeRow({ label, from, to }) {
+  if (String(from ?? '') === String(to ?? '')) return null;
+  return (
+    <div className="rounded-lg bg-[var(--bg-3)] px-3 py-2.5 text-[13px]">
+      <p className="m-0 text-xs font-medium text-[color:var(--text-3)]">{label}</p>
+      <p className={`m-0 mt-1 text-[color:var(--text-3)] line-through ${wrapAnywhere}`}>{from || '—'}</p>
+      <p className={`m-0 mt-0.5 font-medium text-[var(--text)] ${wrapAnywhere}`}>{to || '—'}</p>
+    </div>
+  );
+}
+
+function ChangeModal({ request, onClose, onDone }) {
+  const uid = useId();
+  const c = request.pending_change || {};
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(null);
+  const [error, setError] = useState('');
+  const name = firstName(requesterName(request));
+  const started = request.task_id && request.task_stage && String(request.task_stage).trim().toLowerCase() !== 'todo';
+
+  const act = async (kind) => {
+    setSaving(kind);
+    setError('');
+    try {
+      const res = await api.post(`/task-requests/${request.id}/change/${kind}`, { note: note.trim() || undefined });
+      onDone(res.data, kind);
+    } catch (err) {
+      setError(errorText(err, 'Could not save. Try again.'));
+      if (err?.response?.status === 404) onDone(null, kind);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <Modal title="Change requested" size="md" onClose={saving ? () => {} : onClose}>
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-[13px] leading-relaxed text-[color:var(--text-2)]">
+          {name} wants to change <span className={`font-medium text-[var(--text)] ${wrapAnywhere}`}>"{request.title}"</span>.
+          {request.task_id ? ' Approving updates the task too.' : ''}
+        </p>
+
+        {started && (
+          <p className="m-0 rounded-lg bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] px-3 py-2 text-[13px] text-[color:var(--warning)]">
+            Work on the task has started ({request.task_stage}), so this change can only be rejected.
+          </p>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <ChangeRow label="Task name" from={request.title} to={c.title} />
+          <ChangeRow label="Project" from={request.project_name} to={c.project_name} />
+          <ChangeRow label="Due date" from={fmtDate(request.due_date)} to={fmtDate(c.due_date)} />
+          <ChangeRow label="Description" from={request.description} to={c.description} />
+        </div>
+
+        <div>
+          <label htmlFor={`${uid}-note`} className={labelCls}>
+            Note <span className="ml-1 font-normal text-[color:var(--text-3)]">(optional, shown to {name})</span>
+          </label>
+          <textarea
+            id={`${uid}-note`}
+            className={`${inputCls} min-h-20 resize-y leading-relaxed`}
+            value={note}
+            maxLength={1000}
+            onChange={e => setNote(e.target.value)}
+          />
+        </div>
+
+        {error && (
+          <div role="alert" className="flex items-start gap-2 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3.5 py-2.5 text-[13px] text-[color:var(--danger)]">
+            <AlertIcon />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2">
+          <button type="button" className={btnGhost} onClick={onClose} disabled={!!saving}>Close</button>
+          <button type="button" className={btnDanger} onClick={() => act('reject')} disabled={!!saving}>
+            {saving === 'reject' ? <Loader label="Rejecting..." size="sm" variant="button" /> : 'Reject'}
+          </button>
+          <button type="button" className={btnPrimary} onClick={() => act('approve')} disabled={!!saving || started}>
+            {saving === 'approve' ? <Loader label="Approving..." size="sm" variant="button" /> : 'Approve change'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /* ---------- page ---------- */
 
 export default function RequestedTasks() {
@@ -582,6 +686,7 @@ export default function RequestedTasks() {
   const [deleting, setDeleting] = useState(false);
   const [approving, setApproving] = useState(null);
   const [declining, setDeclining] = useState(null);
+  const [reviewing, setReviewing] = useState(null);
   const [flash, setFlash] = useState('');
 
   // Approve modal data, loaded the first time it opens.
@@ -634,15 +739,20 @@ export default function RequestedTasks() {
 
   const counts = useMemo(() => {
     const c = { all: requests.length, pending: 0, approved: 0, declined: 0 };
-    requests.forEach(r => { if (r.status in c) c[r.status] += 1; });
+    requests.forEach(r => {
+      if (r.status in c) c[r.status] += 1;
+      // A change request on an approved request also needs attention.
+      if (r.pending_change && r.status !== 'pending') c.pending += 1;
+    });
     return c;
   }, [requests]);
 
   const shown = useMemo(() => {
     if (filter === 'all') return requests;
-    const list = requests.filter(r => (r.status || 'pending') === filter);
+    const list = requests.filter(r =>
+      (r.status || 'pending') === filter || (filter === 'pending' && r.pending_change));
     // Handled lists: most recently handled first.
-    if (filter !== 'pending') {
+    if (filter !== 'pending') {  // handled lists
       list.sort((a, b) => new Date(b.handled_at || 0) - new Date(a.handled_at || 0));
     }
     return list;
@@ -661,6 +771,13 @@ export default function RequestedTasks() {
     setFlash(updated.task_id
       ? `Approved. "${updated.task_title}" was added to ${updated.task_project_name}.`
       : `Approved "${updated.title}".`);
+  };
+
+  const handleChangeReviewed = (updated, kind) => {
+    if (!updated) { silentReload(); return; }
+    replaceRow(updated);
+    setReviewing(null);
+    setFlash(kind === 'approve' ? `Change approved for "${updated.title}".` : `Change rejected for "${updated.title}".`);
   };
 
   const handleDeclined = (updated) => {
@@ -793,7 +910,7 @@ export default function RequestedTasks() {
                         </td>
                         <td className={`${tdCls} whitespace-nowrap tabular-nums text-[color:var(--text-3)]`}>{fmtDate(r.created_at)}</td>
                         <td className={`${tdCls} pr-5 py-3`}>
-                          <RowActions r={r} onApprove={openApprove} onDecline={setDeclining} onDelete={setToDelete} />
+                          <RowActions r={r} onApprove={openApprove} onDecline={setDeclining} onDelete={setToDelete} onReviewChange={setReviewing} />
                         </td>
                       </tr>
                     );
@@ -828,7 +945,7 @@ export default function RequestedTasks() {
                       </span>
                       <span className="tabular-nums text-[color:var(--text-3)]">Requested {fmtDate(r.created_at)}</span>
                     </div>
-                    <RowActions r={r} onApprove={openApprove} onDecline={setDeclining} onDelete={setToDelete} compact />
+                    <RowActions r={r} onApprove={openApprove} onDecline={setDeclining} onDelete={setToDelete} onReviewChange={setReviewing} compact />
                   </li>
                 );
               })}
@@ -846,6 +963,15 @@ export default function RequestedTasks() {
           members={members}
           onClose={() => setApproving(null)}
           onDone={handleApproved}
+        />
+      )}
+
+      {reviewing && (
+        <ChangeModal
+          key={reviewing.id}
+          request={reviewing}
+          onClose={() => setReviewing(null)}
+          onDone={handleChangeReviewed}
         />
       )}
 

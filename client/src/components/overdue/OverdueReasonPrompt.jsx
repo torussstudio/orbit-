@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useMatch } from 'react-router-dom';
 import api from '../../api/client';
 import Modal from '../ui/Modal';
 import { TASK_AND_PROJECT_EVENTS, useLiveRefetch } from '../../hooks/useLiveEvents';
@@ -37,7 +37,7 @@ const BTN =
 const GHOST = `${BTN} border border-[color:var(--border)] bg-[color:var(--bg-2)] text-[color:var(--text-2)] hover:bg-[color:var(--bg-3)] hover:text-[color:var(--text)] ${FOCUS}`;
 const PRIMARY = `${BTN} border-0 bg-[color:var(--accent)] text-white hover:opacity-90 ${FOCUS}`;
 const FIELD =
-  'w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] focus-visible:border-[color:var(--accent)] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:outline-none';
+  'w-full rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] focus-visible:border-[color:var(--accent)] focus-visible:outline-none';
 
 export default function OverdueReasonPrompt() {
   const [data, setData] = useState({ reasons: [], items: [] });
@@ -47,6 +47,11 @@ export default function OverdueReasonPrompt() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const autoOpened = useRef(false);
+  // When someone is on an overdue task's own page, "Tell why" is about that
+  // task. focusId pins the modal to it instead of the first one in the queue.
+  const taskPage = useMatch('/projects/:id/tasks/:taskId');
+  const pageTaskId = taskPage?.params?.taskId ? String(taskPage.params.taskId) : null;
+  const [focusId, setFocusId] = useState(null);
 
   const load = useCallback(() => {
     api
@@ -66,16 +71,28 @@ export default function OverdueReasonPrompt() {
 
   const pending = useMemo(() => data.items.filter((i) => i.pending), [data.items]);
   const queue = useMemo(() => pending.filter((i) => !skipped.has(String(i.task_id))), [pending, skipped]);
-  const current = queue[0] || null;
+  const focused = focusId ? pending.find((i) => String(i.task_id) === focusId) || null : null;
+  const current = focused || (focusId ? null : queue[0]) || null;
+  // The overdue task being viewed right now that still needs a reason.
+  const pageItem = pageTaskId ? pending.find((i) => String(i.task_id) === pageTaskId) || null : null;
   const currentKey = current ? `${current.task_id}:${current.due_day}:${current.decision || ''}` : '';
 
   // Pop up once per page load, the first time something needs an answer.
   useEffect(() => {
     if (!autoOpened.current && pending.length > 0) {
       autoOpened.current = true;
+      if (pageItem) setFocusId(String(pageItem.task_id));
       setOpen(true);
     }
-  }, [pending.length]);
+  }, [pending.length, pageItem]);
+
+  // The pinned task was answered (or is no longer overdue): let go of it.
+  useEffect(() => {
+    if (focusId && !focused) {
+      setFocusId(null);
+      setOpen(false);
+    }
+  }, [focusId, focused]);
 
   // Close when there is nothing left to answer.
   useEffect(() => {
@@ -106,6 +123,7 @@ export default function OverdueReasonPrompt() {
         new_due_date: form.date || null,
       });
       toast('success', 'Sent to your admin');
+      if (focusId) setOpen(false);
       load();
     } catch (e) {
       setError(e?.response?.data?.error || 'Could not send. Please try again.');
@@ -132,12 +150,21 @@ export default function OverdueReasonPrompt() {
           className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-[13px] text-[color:var(--text)] sm:px-6"
         >
           <span>
-            <b className="font-semibold">{total}</b> overdue {total === 1 ? 'task needs' : 'tasks need'} a reason for your admin.
+            {pageItem ? (
+              <>
+                <b className="font-semibold">This task</b> is overdue and needs a reason for your admin.
+              </>
+            ) : (
+              <>
+                <b className="font-semibold">{total}</b> overdue {total === 1 ? 'task needs' : 'tasks need'} a reason for your admin.
+              </>
+            )}
           </span>
           <button
             type="button"
             onClick={() => {
               setSkipped(new Set());
+              setFocusId(pageItem ? String(pageItem.task_id) : null);
               setOpen(true);
             }}
             className={`cursor-pointer border-0 bg-transparent p-0 text-[13px] font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline ${FOCUS}`}
@@ -148,7 +175,7 @@ export default function OverdueReasonPrompt() {
       )}
 
       {open && current && (
-        <Modal title="Why is this task overdue?" onClose={() => setOpen(false)} size="lg">
+        <Modal title="Why is this task overdue?" onClose={() => { setOpen(false); setFocusId(null); }} size="lg">
           <div className="flex flex-col gap-5">
             <p className="m-0 text-[13px] leading-6 text-[color:var(--text-2)]">
               A quick note helps your admin plan. Nothing is blocked, and it takes a few seconds.
@@ -239,13 +266,13 @@ export default function OverdueReasonPrompt() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--border)] pt-4">
               <span className="text-[12px] text-[color:var(--text-3)]">
-                Task {position} of {total}
+                {focusId ? 'This task' : `Task ${position} of ${total}`}
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={GHOST} onClick={() => setOpen(false)} disabled={saving}>
+                <button type="button" className={GHOST} onClick={() => { setOpen(false); setFocusId(null); }} disabled={saving}>
                   Later
                 </button>
-                {queue.length > 1 && (
+                {!focusId && queue.length > 1 && (
                   <button type="button" className={GHOST} onClick={skip} disabled={saving}>
                     Skip
                   </button>

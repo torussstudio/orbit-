@@ -684,7 +684,7 @@ export default function DirectMessages() {
               type="button"
               onClick={() => { setSearchOpen((v) => !v); setError(''); }}
               aria-expanded={searchOpen}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent)] px-3 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_var(--accent)] transition duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:scale-[0.97] ${focusRing}`}
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent)] px-3 text-xs font-semibold text-white transition duration-200 hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:scale-[0.97] ${focusRing}`}
             >
               <Icon name={searchOpen ? 'close' : 'plus'} className="h-3.5 w-3.5" />{searchOpen ? 'Close' : 'New chat'}
             </button>
@@ -700,7 +700,7 @@ export default function DirectMessages() {
                   placeholder="Find a member"
                   aria-label="Find a member"
                   autoFocus
-                  className="h-10 w-full rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] pl-9 pr-3 text-[16px] text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] focus:ring-4 focus:ring-[color:var(--accent-light)]"
+                  className="h-10 w-full rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] pl-9 pr-3 text-[16px] text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] focus:ring-[color:var(--accent-light)]"
                 />
               </div>
               <div className="mt-2 max-h-48 space-y-0.5 overflow-y-auto">
@@ -754,7 +754,7 @@ export default function DirectMessages() {
         <main className={`${conversationId ? 'flex' : 'hidden md:flex'} relative min-w-0 flex-1 flex-col md:border-l-0`} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
           {!conversationId ? (
             <div className="flex flex-1 flex-col items-center justify-center bg-[var(--bg)] px-6 text-center">
-              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-light)] text-[color:var(--accent)] shadow-[0_14px_30px_-16px_var(--accent)]"><Icon name="chat" className="h-6 w-6" /></span>
+              <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-light)] text-[color:var(--accent)]"><Icon name="chat" className="h-6 w-6" /></span>
               <h2 className="mt-4 text-lg font-semibold tracking-tight text-[color:var(--text)]">Your conversations</h2>
               <p className="mt-1 max-w-xs text-sm text-[color:var(--text-3)]">Pick a member from the list or start a new chat.</p>
             </div>
@@ -799,7 +799,7 @@ export default function DirectMessages() {
               />
             )}
 
-            <div ref={messageScroll} onScroll={onMessagesScroll} className="min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-[var(--bg)] bg-[radial-gradient(45%_35%_at_100%_0%,var(--accent-light),transparent)] px-3 py-4 sm:px-5">
+            <div ref={messageScroll} onScroll={onMessagesScroll} className="min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-[var(--bg)] px-3 py-4 sm:px-5">
               <div ref={messageContent}>
                 {error && <p role="alert" className="mb-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600">{error}</p>}
                 {hasMore && !loading && (
@@ -944,7 +944,7 @@ export default function DirectMessages() {
                 </div>
               )}
                 <input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,image/svg+xml,application/pdf,application/zip,.ai,.psd,.svg,.zip" onChange={chooseFiles} className="hidden" />
-              <div className="flex items-end gap-1 rounded-2xl border border-[color:var(--border)] bg-[var(--bg-3)] p-1.5 transition duration-200 focus-within:border-[color:var(--accent)] focus-within:ring-4 focus-within:ring-[color:var(--accent-light)]">
+              <div className="flex items-end gap-1 rounded-2xl border border-[color:var(--border)] bg-[var(--bg-3)] p-1.5 transition duration-200 focus-within:border-[color:var(--accent)] focus-within:ring-[color:var(--accent-light)]">
                 <button type="button" title="Attach a file" aria-label="Attach a file" onClick={() => fileInput.current?.click()} disabled={sending || Boolean(editing) || files.length >= MAX_ATTACHMENTS} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[color:var(--text-2)] transition duration-200 hover:bg-[var(--bg-2)] hover:text-[color:var(--text)] active:scale-95 disabled:opacity-40 ${focusRing}`}><Icon name="clip" className="h-[18px] w-[18px]" /></button>
                 <button type="button" title="Add emoji" aria-label="Add emoji" aria-pressed={emojiOpen} onClick={() => setEmojiOpen((v) => !v)} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition duration-200 hover:bg-[var(--bg-2)] active:scale-95 ${focusRing} ${emojiOpen ? 'bg-[var(--bg-2)] text-[color:var(--accent)]' : 'text-[color:var(--text-2)]'}`}><Icon name="smile" className="h-[18px] w-[18px]" /></button>
                 <textarea
@@ -961,7 +961,7 @@ export default function DirectMessages() {
                   aria-label={editing ? 'Edit your message' : 'Write a message'}
                   className="min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-2 text-[16px] leading-5 text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-3)] sm:text-sm"
                 />
-                <button type="submit" disabled={sending || (!draft.trim() && !files.length && !editing?.attachments?.length)} aria-label={sending ? 'Sending' : editing ? 'Save edit' : 'Send message'} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-white shadow-[0_8px_18px_-8px_var(--accent)] transition duration-200 hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:shadow-none ${focusRing} ${sending ? 'animate-pulse' : ''}`}><Icon name="send" className="h-[18px] w-[18px]" /></button>
+                <button type="submit" disabled={sending || (!draft.trim() && !files.length && !editing?.attachments?.length)} aria-label={sending ? 'Sending' : editing ? 'Save edit' : 'Send message'} className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-white transition duration-200 hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:shadow-none ${focusRing} ${sending ? 'animate-pulse' : ''}`}><Icon name="send" className="h-[18px] w-[18px]" /></button>
               </div>
               <p className="mt-1.5 truncate pl-1 text-[10px] text-[color:var(--text-3)]"><span className="sm:hidden">Images 10 MB · files 100 MB</span><span className="hidden sm:inline">Images up to 10 MB · PDFs, SVG, AI, PSD and ZIP up to 100 MB · drag files here</span></p>
             </form>
@@ -980,7 +980,7 @@ export default function DirectMessages() {
       {profileOpen && peer && (
         <Motion preset="overlay" className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileOpen(false); }}>
           <Motion as="section" preset="dialog" role="dialog" aria-modal="true" aria-label={`${peer.name || 'Member'} profile`} className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-[color:var(--border)] bg-[var(--bg-2)] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.6)]">
-            <div className="relative grid min-h-56 place-items-center bg-[var(--bg-3)] bg-[radial-gradient(70%_80%_at_50%_0%,var(--accent-light),transparent)] p-6">
+            <div className="relative grid min-h-56 place-items-center bg-[var(--bg-3)] p-6">
               <button type="button" aria-label="Close profile" onClick={() => setProfileOpen(false)} className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-xl bg-black/35 text-white transition duration-200 hover:bg-black/50 active:scale-95 ${focusRing}`}><Icon name="close" className="h-4 w-4" /></button>
               {peer.avatar_url
                 ? <img src={peer.avatar_url} alt={`${peer.name || 'Member'} profile`} className="h-32 w-32 rounded-[2rem] object-cover sm:h-40 sm:w-40 shadow-[0_24px_50px_-20px_rgba(0,0,0,0.55)]" />
@@ -992,7 +992,7 @@ export default function DirectMessages() {
               <p className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--text-3)]">About</p>
               <p className="mt-1 whitespace-pre-wrap break-words rounded-xl bg-[var(--bg-3)] px-3.5 py-3 text-sm leading-relaxed text-[color:var(--text-2)]">{peer.bio?.trim() || 'No description added yet.'}</p>
               <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-[color:var(--text-3)]"><Icon name="lock" className="mt-0.5 h-3.5 w-3.5 shrink-0" />Private chat between you and {peer.name || 'this member'}.</p>
-              <button type="button" onClick={() => setProfileOpen(false)} className={`mt-5 w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_22px_-10px_var(--accent)] transition duration-200 hover:brightness-110 active:scale-[0.98] ${focusRing}`}>Back to chat</button>
+              <button type="button" onClick={() => setProfileOpen(false)} className={`mt-5 w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition duration-200 hover:brightness-110 active:scale-[0.98] ${focusRing}`}>Back to chat</button>
             </div>
           </Motion>
         </Motion>

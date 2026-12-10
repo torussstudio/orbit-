@@ -336,7 +336,7 @@ export default function Select({
               maxWidth: `calc(100vw - ${MARGIN * 2}px)`,
               zIndex: PANEL_Z_INDEX,
             }}
-            className="fixed rounded-xl border border-[var(--border)] bg-[var(--bg-2)] p-2 shadow-[0_16px_40px_-12px_rgba(49,46,129,0.28)]"
+            className="fixed rounded-xl border border-[var(--border)] bg-[var(--bg-2)] p-2 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.3)]"
           >
             <div
               role="listbox"

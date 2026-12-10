@@ -6,6 +6,7 @@ import Tasks from "./Tasks";
 import Clusters from "./Clusters";
 import Credentials from "./Credentials";
 import Knowledge from "./Knowledge";
+import Followups from "./Followups";
    import ProjectLinks from "../components/projects/ProjectLinks";
 import { useLiveRefetch, PROJECT_EVENTS } from "../hooks/useLiveEvents";
 
@@ -38,6 +39,19 @@ const TABS = [
       <Icon>
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </Icon>
+    ),
+  },
+  {
+    key: "followups",
+    label: "Follow-ups",
+    Component: Followups,
+    icon: (
+      <Icon>
+        <path d="M17 1l4 4-4 4" />
+        <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+        <path d="M7 23l-4-4 4-4" />
+        <path d="M21 13v2a4 4 0 0 1-4 4H3" />
       </Icon>
     ),
   },
@@ -93,10 +107,8 @@ const TAB_FIRST_REQUESTS = {
 
 const SKELETON = "bg-[color:var(--bg-4,var(--border))] opacity-50";
 
-// Full-bleed header with a soft accent wash fading into the page.
-const HEADER =
-  "border-b border-[var(--border)] px-4 pt-6 sm:px-8 sm:pt-8 " +
-  "bg-[image:linear-gradient(to_bottom,var(--accent-glow),transparent_90%)]";
+// Full-bleed header, plain (no accent wash / glow).
+const HEADER = "border-b border-[var(--border)] px-4 pt-6 sm:px-8 sm:pt-8";
 
 const TAB_BASE =
   "relative inline-flex cursor-pointer items-center gap-2 whitespace-nowrap " +

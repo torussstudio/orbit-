@@ -169,7 +169,7 @@ function ActionCard({ action, onConfirm, onCancel, onOpenLink, busyId, locked = 
   const working = busyId === action.id || locked;
   const status = ACTION_STATUS[action.status];
   return (
-    <div className={`mt-2.5 overflow-hidden rounded-xl border ${pending ? 'border-[color:var(--accent)] shadow-[0_10px_24px_-18px_var(--accent)]' : 'border-[color:var(--border)]'}`}>
+    <div className={`mt-2.5 overflow-hidden rounded-xl border ${pending ? 'border-[color:var(--accent)]' : 'border-[color:var(--border)]'}`}>
       <div className={`flex items-center gap-1.5 px-3 py-2 text-[12px] font-semibold ${pending ? 'bg-[var(--accent-light)] text-[color:var(--text)]' : 'bg-[var(--bg-3)] text-[color:var(--text-2)]'}`}>
         <Icon name="bolt" className="h-3.5 w-3.5 text-[color:var(--accent)]" />{action.preview?.title || 'Change'}
         {pending && <span className="ml-auto text-[10px] font-medium text-[color:var(--text-3)]">Needs your OK</span>}
@@ -666,7 +666,7 @@ export default function OrbitAssistant() {
                         type="button"
                         disabled={disabled || busy || limitReached}
                         onClick={() => pick(s)}
-                        className={`flex flex-col items-start gap-1.5 rounded-xl border border-[color:var(--border)] bg-[var(--bg-2)] p-3 text-left transition duration-200 hover:-translate-y-px hover:border-[color:var(--accent)] hover:shadow-[0_10px_24px_-18px_var(--accent)] active:translate-y-0 disabled:opacity-50 ${FOCUS_RING}`}
+                        className={`flex flex-col items-start gap-1.5 rounded-xl border border-[color:var(--border)] bg-[var(--bg-2)] p-3 text-left transition duration-200 hover:-translate-y-px hover:border-[color:var(--accent)] active:translate-y-0 disabled:opacity-50 ${FOCUS_RING}`}
                       >
                         <span className="grid h-7 w-7 place-items-center rounded-lg bg-[var(--accent-light)] text-[color:var(--accent)]"><Icon name={s.icon} className="h-3.5 w-3.5" /></span>
                         <span className="text-[12.5px] font-semibold leading-tight text-[color:var(--text)]">{s.label}</span>
@@ -775,7 +775,7 @@ export default function OrbitAssistant() {
                 )}
                 <form
                   onSubmit={(e) => { e.preventDefault(); if (busy) stop(); else ask(); }}
-                  className="flex items-end gap-1.5 rounded-2xl border border-[color:var(--border)] bg-[var(--bg-3)] p-1.5 transition focus-within:border-[color:var(--accent)] focus-within:ring-4 focus-within:ring-[color:var(--accent-light)]"
+                  className="flex items-end gap-1.5 rounded-2xl border border-[color:var(--border)] bg-[var(--bg-3)] p-1.5 transition focus-within:border-[color:var(--accent)] focus-within:ring-[color:var(--accent-light)]"
                 >
                   <textarea
                     ref={inputRef}

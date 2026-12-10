@@ -14,7 +14,7 @@
  * of the app a member gets: index.html is served "no-cache" and brings
  * the new build on the next page load.
  */
-const SW_VERSION = "2026-11-17-badge";
+const SW_VERSION = "2026-12-10-silent-when-active";
 
 self.addEventListener("install", (event) => {
   console.log(`[SW] Installing ${SW_VERSION}...`);
@@ -129,6 +129,39 @@ self.addEventListener("push", (event) => {
           data: notificationData,
         }
       );
+
+      /*
+       * App open and in use: the notification bell already shows it, so
+       * skip the browser popup. A window counts as "active" only when it
+       * is visible and focused; a background or minimised tab still gets
+       * the push notification.
+       */
+      try {
+        const openWindows = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+
+        const appIsActive = openWindows.some(
+          (client) =>
+            client.visibilityState === "visible" && client.focused,
+        );
+
+        if (appIsActive) {
+          console.log("[SW] App is active - skipping browser notification.");
+
+          for (const client of openWindows) {
+            client.postMessage({
+              type: "PUSH_RECEIVED_SILENT",
+              data: notificationData,
+            });
+          }
+
+          return;
+        }
+      } catch (error) {
+        console.warn("[SW] Could not check open windows:", error);
+      }
 
       try {
         await self.registration.showNotification(

@@ -43,6 +43,8 @@ const ICONS = {
   chat: 'M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z',
   // Clock: Time Log (managers: everyone's time, members: log time)
   clock: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2',
+  // Two arrows chasing each other: Follow-ups
+  followup: 'M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3',
   // Bars: Member Activity (managers: daily task counts per member)
   activity: 'M18 20V10M12 20V4M6 20v-6',
   search: 'M21 21l-4.35-4.35M19 11a8 8 0 11-16 0 8 8 0 0116 0z',
@@ -462,7 +464,7 @@ function GlobalSearch({ autoFocus = false, onClose }) {
           placeholder="Search projects, tasks, members"
           aria-label="Search projects, tasks and members"
           autoComplete="off"
-          className="peer w-full rounded-lg border border-[var(--border)] bg-[var(--bg-3)] py-2 pl-9 pr-9 text-[16px] text-[var(--text)] outline-none transition-colors duration-150 placeholder:text-[var(--text-3)] hover:border-[var(--text-3)] focus:border-[var(--accent)] focus:shadow-[var(--shadow-glow)] motion-reduce:transition-none md:text-[13px]"
+          className="peer w-full rounded-lg border border-[var(--border)] bg-[var(--bg-3)] py-2 pl-9 pr-9 text-[16px] text-[var(--text)] outline-none transition-colors duration-150 placeholder:text-[var(--text-3)] hover:border-[var(--text-3)] focus:border-[var(--accent)] motion-reduce:transition-none md:text-[13px]"
         />
 
         {/* Shortcut hint, desktop only, hidden while typing or focused */}
@@ -965,6 +967,7 @@ export default function Layout() {
             { to: '/projects', icon: ICONS.projects, label: 'Projects' },
             { to: REVIEW_PATH, icon: ICONS.review, label: 'In Review', badge: newReviews },
             { to: REQUESTS_PATH, icon: ICONS.sheet, label: 'Requested Tasks', badge: newRequests },
+            { to: '/followups', icon: ICONS.followup, label: 'Follow-ups' },
           ],
         },
         {
@@ -990,6 +993,7 @@ export default function Layout() {
           items: [
             { to: TASKS_PATH, icon: ICONS.tasks, label: 'Task View', badge: newAssigned },
             { to: '/task-request', icon: ICONS.inbox, label: 'Task Request' },
+            { to: '/followups', icon: ICONS.followup, label: 'My Follow-ups' },
             { to: '/time-log', icon: ICONS.clock, label: 'Time Log' },
           ],
         },

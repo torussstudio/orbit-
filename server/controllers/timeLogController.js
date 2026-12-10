@@ -33,6 +33,7 @@ function handle(fn, status = 200) {
 
 module.exports = {
   // Member
+  getTaskSummary: handle((req) => timeLogService.getTaskTimeSummary(req.user, req.params.taskId)),
   getMyOptions: handle((req) => timeLogService.getMemberOptions(req.user.id)),
   createEntry: handle((req) => timeLogService.createEntry(req.user.id, req.body), 201),
   getMyEntries: handle((req) => timeLogService.getMyEntries(req.user.id)),

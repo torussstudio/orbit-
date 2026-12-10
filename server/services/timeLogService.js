@@ -612,8 +612,63 @@ async function deleteEntry(entryId) {
   return { ok: true };
 }
 
+/*
+ * Time logged on one task (for the task detail page). Covers the task and,
+ * for a main task, its sub tasks. Managers see every member's entries;
+ * a member sees only their own. Returns the total and a per-day breakdown.
+ */
+async function getTaskTimeSummary(user, taskId) {
+  const { assertTaskAccess } = require("./accessControl");
+  await assertTaskAccess(user, taskId);
+
+  const isManager = user.role === "manager";
+  const params = [String(taskId)];
+  let own = "";
+  if (!isManager) {
+    params.push(String(user.id));
+    own = "AND e.member_id::text = $2";
+  }
+
+  const { rows } = await db.query(
+    `
+    SELECT e.id, e.member_id, m.name AS member_name, e.minutes,
+           to_char(e.work_date, 'YYYY-MM-DD') AS work_date,
+           coalesce(t.title, e.task_title) AS task_title
+    FROM time_entries e
+    LEFT JOIN members m ON m.id = e.member_id
+    LEFT JOIN tasks t ON t.id = e.task_id
+    WHERE (e.task_id::text = $1 OR t.parent_task_id::text = $1) ${own}
+    ORDER BY e.work_date DESC, e.created_at DESC
+    `,
+    params,
+  );
+
+  const byDay = new Map();
+  let total = 0;
+  for (const r of rows) {
+    total += r.minutes;
+    let d = byDay.get(r.work_date);
+    if (!d) byDay.set(r.work_date, (d = { work_date: r.work_date, minutes: 0, entries: [] }));
+    d.minutes += r.minutes;
+    d.entries.push({
+      id: r.id,
+      member_name: r.member_name,
+      task_title: r.task_title,
+      minutes: r.minutes,
+    });
+  }
+
+  return {
+    total_minutes: total,
+    entry_count: rows.length,
+    own_only: !isManager,
+    days: [...byDay.values()],
+  };
+}
+
 module.exports = {
   getMemberOptions,
+  getTaskTimeSummary,
   createEntry,
   getProjects,
   getUnloggedDoneTasks,

@@ -210,6 +210,10 @@ const initDB = async () => {
     (await getColumnType("knowledge_folders")) || defaultIdType;
   const calendarEventIdType =
     (await getColumnType("calendar_events")) || defaultIdType;
+  const followupIdType =
+    (await getColumnType("project_followups")) || defaultIdType;
+  const leaveDayIdType =
+    (await getColumnType("leave_days")) || defaultIdType;
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS members (
@@ -527,6 +531,63 @@ const initDB = async () => {
     )
   `);
 
+  // Project follow-ups: separate from tasks (no task link). Created by a
+  // manager and assigned to one or more active members (any member, not only
+  // people on the project). services/followupService.js
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS project_followups (
+      id ${idDefinition(followupIdType)},
+      project_id ${refType(projectIdType)} NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      title VARCHAR(255) NOT NULL,
+      note TEXT,
+      due_date DATE NOT NULL,
+      status VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done')),
+      outcome TEXT,
+      completed_at TIMESTAMPTZ,
+      completed_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL,
+      created_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS project_followup_assignees (
+      followup_id ${refType(followupIdType)} REFERENCES project_followups(id) ON DELETE CASCADE,
+      member_id ${refType(memberIdType)} REFERENCES members(id) ON DELETE CASCADE,
+      PRIMARY KEY (followup_id, member_id)
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_project_followups_project
+    ON project_followups (project_id, status, due_date)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_project_followup_assignees_member
+    ON project_followup_assignees (member_id)
+  `);
+
+  // Days off. member_id NULL = a company holiday for everyone. A leave or
+  // holiday day never breaks a work streak and never adds to one.
+  // services/leaveService.js
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS leave_days (
+      id ${idDefinition(leaveDayIdType)},
+      member_id ${refType(memberIdType)} REFERENCES members(id) ON DELETE CASCADE,
+      leave_date DATE NOT NULL,
+      note VARCHAR(200),
+      created_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS leave_days_unique
+    ON leave_days (leave_date, COALESCE(member_id::text, ''))
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_leave_days_member
+    ON leave_days (member_id, leave_date)
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS calendar_events (
       id ${idDefinition(calendarEventIdType)},
@@ -829,6 +890,11 @@ const initDB = async () => {
     "task_requests",
     `task_id ${refType(taskIdType)} REFERENCES tasks(id) ON DELETE SET NULL`,
   );
+  // Editing after sending: pending_change holds the member's proposed new
+  // values for an approved request until a manager approves or rejects it.
+  await ensureColumn("task_requests", "pending_change JSONB");
+  await ensureColumn("task_requests", "pending_change_at TIMESTAMPTZ");
+  await ensureColumn("task_requests", "edited_at TIMESTAMPTZ");
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_task_requests_status
     ON task_requests (status, created_at DESC)

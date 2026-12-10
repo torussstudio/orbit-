@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/client';
 import { TIMELOG_EVENTS, TASK_REQUEST_EVENTS, useLiveRefetch } from '../hooks/useLiveEvents';
 import OverdueTab, { useOverdueData } from '../components/overdue/OverdueTab';
+import LeaveTab from '../components/leave/LeaveTab';
 
 /*
  * Member Activity (managers only).
@@ -68,7 +69,7 @@ const SURFACE =
 const NUM = 'tabular-nums [font-feature-settings:"tnum","cv11"]';
 const LABEL = 'text-[11px] font-medium uppercase tracking-[0.06em] text-[color:var(--text-3)]';
 const INPUT =
-  'h-9 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] focus-visible:border-[color:var(--accent)] focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] focus-visible:outline-none';
+  'h-9 rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-2)] px-3 text-[13px] text-[color:var(--text)] transition-[border-color,box-shadow] duration-200 placeholder:text-[color:var(--text-3)] hover:border-[color:var(--border-bright)] focus-visible:border-[color:var(--accent)] focus-visible:outline-none';
 const QUIET_BTN =
   'inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[color:var(--border)] bg-[color:var(--bg-2)] px-4 text-[12.5px] font-medium text-[color:var(--text-2)] no-underline transition-[background-color,color,border-color] duration-200 hover:border-[color:var(--border-bright)] hover:bg-[color:var(--bg-3)] hover:text-[color:var(--text)] disabled:cursor-not-allowed disabled:opacity-50';
 const SMALL_BTN = '!h-8 !px-3.5 !text-[12px]';
@@ -889,7 +890,8 @@ export default function MemberActivity() {
   const memberId = params.get('member') || '';
   const today = istToday();
   const [idleIds, setIdleIds] = useState(null);
-  const tab = params.get('tab') === 'overdue' ? 'overdue' : 'activity';
+  const tabParam = params.get('tab');
+  const tab = tabParam === 'overdue' || tabParam === 'leave' ? tabParam : 'activity';
   const overdue = useOverdueData();
   const overdueSummary = overdue.data?.summary;
 
@@ -934,6 +936,8 @@ export default function MemberActivity() {
           <div className="page-subtitle">
             {tab === 'overdue'
               ? 'Late tasks, why they slipped, and what to do about it'
+              : tab === 'leave'
+              ? 'Mark leave and company holidays so streaks are not broken'
               : 'Who created, reviewed, finished and reworked what'}
           </div>
         </div>
@@ -944,9 +948,10 @@ export default function MemberActivity() {
           <Segmented
             label="Section"
             value={tab}
-            onChange={(v) => update({ tab: v === 'overdue' ? 'overdue' : null, member: null })}
+            onChange={(v) => update({ tab: v === 'overdue' || v === 'leave' ? v : null, member: null })}
             options={[
               { value: 'activity', label: 'Activity' },
+              { value: 'leave', label: 'Leave' },
               {
                 value: 'overdue',
                 label: (
@@ -974,6 +979,8 @@ export default function MemberActivity() {
 
         {tab === 'overdue' ? (
           <OverdueTab state={overdue} retry={overdue.retry} refresh={overdue.refresh} />
+        ) : tab === 'leave' ? (
+          <LeaveTab />
         ) : (
           <>
             <FilterBar

@@ -4,6 +4,7 @@ import api from '../api/client';
 import DatePicker from '../components/ui/DatePicker';
 import Loader from '../components/ui/Loader';
 import ConfirmModal from '../components/ui/ConfirmModal';
+import Modal from '../components/ui/Modal';
 import { useLiveRefetch, TASK_REQUEST_EVENTS } from '../hooks/useLiveEvents';
 
 /* Same class strings as TaskForm so the theme matches. */
@@ -22,7 +23,7 @@ const inputCls = [
 
 /* Cards: hairline ring plus a soft shadow tinted with the accent hue. */
 const cardCls =
-  'rounded-2xl bg-[var(--bg-2)] shadow-[0_0_0_1px_var(--border),0_18px_40px_-24px_color-mix(in_srgb,var(--accent)_30%,transparent)]';
+  'rounded-2xl bg-[var(--bg-2)] shadow-[0_0_0_1px_var(--border)]';
 
 /* Small section label inside the form. */
 const groupCls = 'text-[11px] font-medium tracking-[0.06em] text-[color:var(--text-3)]';
@@ -531,8 +532,139 @@ function SkeletonList() {
   );
 }
 
-function MyRequests({ requests, loading, error, onRetry, onNew, onCancelled }) {
+/* ---------- edit / change request ---------- */
+
+const isTodoStage = (stage) => String(stage || '').trim().toLowerCase() === 'todo';
+
+// Approved requests can be changed only while their task has not started.
+const canRequestChange = (r) =>
+  r.status === 'approved' && !r.pending_change && (!r.task_id || !r.task_stage || isTodoStage(r.task_stage));
+
+function EditRequestModal({ request, onClose, onSaved }) {
+  const uid = useId();
+  const isChange = request.status === 'approved';
+  const [form, setForm] = useState({
+    title: request.title || '',
+    project_name: request.project_name || '',
+    description: request.description || '',
+    due_date: request.due_date || '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const setField = (key, value) => {
+    setForm(f => ({ ...f, [key]: value }));
+    setError('');
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    if (!form.title.trim()) return setError('Enter a task name.');
+    if (!form.project_name.trim()) return setError('Enter a project name.');
+    if (!form.due_date) return setError('Select a due date.');
+
+    setSaving(true);
+    try {
+      const payload = {
+        title: form.title.trim(),
+        project_name: form.project_name.trim(),
+        description: form.description.trim(),
+        due_date: form.due_date,
+      };
+      if (isChange) await api.post(`/task-requests/${request.id}/change`, payload);
+      else await api.put(`/task-requests/${request.id}`, payload);
+      onSaved(isChange);
+    } catch (err) {
+      setError(err?.response?.data?.error || 'Could not save. Please try again.');
+      setSaving(false);
+    }
+  };
+
+  const heading = isChange ? 'Request a change' : request.status === 'declined' ? 'Edit and resubmit' : 'Edit request';
+
+  return (
+    <Modal title={heading} onClose={saving ? () => {} : onClose}>
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        {isChange && (
+          <p className="m-0 text-[13px] leading-relaxed text-[color:var(--text-3)]">
+            This request is already approved, so your changes go to an admin first. The task is updated only after they approve.
+          </p>
+        )}
+        {request.status === 'declined' && (
+          <p className="m-0 text-[13px] leading-relaxed text-[color:var(--text-3)]">
+            Saving sends this request to the admins again.
+          </p>
+        )}
+
+        <div>
+          <label htmlFor={`${uid}-t`} className={labelCls}>Task name</label>
+          <input id={`${uid}-t`} className={inputCls} value={form.title} onChange={e => setField('title', e.target.value)} maxLength={200} autoFocus />
+        </div>
+        <div>
+          <label htmlFor={`${uid}-p`} className={labelCls}>Project name</label>
+          <input id={`${uid}-p`} className={inputCls} value={form.project_name} onChange={e => setField('project_name', e.target.value)} maxLength={200} />
+        </div>
+        <div>
+          <label htmlFor={`${uid}-d`} className={labelCls}>Description</label>
+          <textarea id={`${uid}-d`} className={`${inputCls} min-h-28 resize-y leading-relaxed`} value={form.description} onChange={e => setField('description', e.target.value)} />
+        </div>
+        <div>
+          <span className={labelCls}>Due date</span>
+          <DatePicker value={form.due_date} onChange={val => setField('due_date', val)} placeholder="dd-mm-yyyy" />
+        </div>
+
+        {error && (
+          <div role="alert" className="flex items-start gap-2 rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3.5 py-2.5 text-[13px] text-[color:var(--danger)]">
+            <AlertIcon />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 border-t border-[color:var(--border)] pt-4">
+          <button type="button" onClick={onClose} disabled={saving} className={`rounded-lg px-3.5 py-2 text-sm font-medium text-[color:var(--text-2)] hover:bg-[var(--bg-3)] ${focusRing}`}>
+            Cancel
+          </button>
+          <button type="submit" disabled={saving} className={`inline-flex min-w-28 items-center justify-center rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60 ${focusRing}`}>
+            {saving ? <Loader label="Saving..." size="sm" variant="button" /> : isChange ? 'Send change' : request.status === 'declined' ? 'Resubmit' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PendingChangeNote({ r, onWithdraw, busy }) {
+  const c = r.pending_change;
+  if (!c) return null;
+  const parts = [];
+  if (c.title !== r.title) parts.push(`name: "${c.title}"`);
+  if (c.project_name !== r.project_name) parts.push(`project: "${c.project_name}"`);
+  if (c.due_date !== r.due_date) parts.push(`due: ${fmtDay(c.due_date)}`);
+  if ((c.description || '') !== (r.description || '')) parts.push('description');
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-[var(--bg-3)] px-3.5 py-2.5 text-[13px]">
+      <span className={`min-w-0 flex-1 text-[color:var(--text-2)] ${wrapAnywhere}`}>
+        <span className="font-medium text-[var(--text)]">Change waiting for admin approval</span>
+        {parts.length > 0 && <span className="text-[color:var(--text-3)]"> · {parts.join(', ')}</span>}
+      </span>
+      <button
+        type="button"
+        onClick={onWithdraw}
+        disabled={busy}
+        className={`rounded-md px-2.5 py-1 text-xs font-medium text-[color:var(--text-2)] hover:bg-[var(--bg-2)] hover:text-[var(--text)] disabled:opacity-60 ${focusRing}`}
+      >
+        Withdraw
+      </button>
+    </div>
+  );
+}
+
+function MyRequests({ requests, loading, error, onRetry, onNew, onCancelled, onChanged }) {
   const [filter, setFilter] = useState('all');
+  const [editing, setEditing] = useState(null);
+  const [savedNote, setSavedNote] = useState('');
+  const [withdrawingId, setWithdrawingId] = useState(null);
   const [toCancel, setToCancel] = useState(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
@@ -555,6 +687,19 @@ function MyRequests({ requests, loading, error, onRetry, onNew, onCancelled }) {
     });
     return [...byDay.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   }, [shown]);
+
+  const withdrawChange = async (r) => {
+    setWithdrawingId(r.id);
+    setCancelError('');
+    try {
+      await api.delete(`/task-requests/${r.id}/change`);
+      onChanged();
+    } catch (err) {
+      setCancelError(err?.response?.data?.error || 'Could not withdraw the change.');
+    } finally {
+      setWithdrawingId(null);
+    }
+  };
 
   const confirmCancel = async () => {
     if (!toCancel) return;
@@ -597,6 +742,12 @@ function MyRequests({ requests, loading, error, onRetry, onNew, onCancelled }) {
               Retry
             </button>
           )}
+        </div>
+      )}
+
+      {savedNote && (
+        <div role="status" className="rounded-xl bg-[var(--accent-glow)] px-4 py-3 text-[13px] text-[color:var(--accent)] shadow-[0_0_0_1px_var(--accent)]">
+          {savedNote}
         </div>
       )}
 
@@ -675,7 +826,21 @@ function MyRequests({ requests, loading, error, onRetry, onNew, onCancelled }) {
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <RequestOutcome r={r} />
+                    {r.pending_change && (
+                      <div className="mt-2">
+                        <PendingChangeNote r={r} busy={withdrawingId === r.id} onWithdraw={() => withdrawChange(r)} />
+                      </div>
+                    )}
                   </div>
+                  {(r.status === 'pending' || r.status === 'declined' || canRequestChange(r)) && (
+                    <button
+                      type="button"
+                      onClick={() => { setSavedNote(''); setEditing(r); }}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-[color:var(--accent)] transition-[background-color,transform] duration-150 hover:bg-[var(--bg-3)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 ${focusRing}`}
+                    >
+                      {r.status === 'approved' ? 'Request change' : r.status === 'declined' ? 'Edit & resubmit' : 'Edit'}
+                    </button>
+                  )}
                   {r.status === 'pending' && (
                     <button
                       type="button"
@@ -695,6 +860,18 @@ function MyRequests({ requests, loading, error, onRetry, onNew, onCancelled }) {
           </div>
         )}
       </section>
+
+      {editing && (
+        <EditRequestModal
+          request={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(wasChange) => {
+            setEditing(null);
+            setSavedNote(wasChange ? 'Change sent. An admin will review it.' : 'Request updated.');
+            onChanged();
+          }}
+        />
+      )}
 
       <ConfirmModal
         isOpen={!!toCancel}
@@ -811,6 +988,7 @@ export default function TaskRequest() {
             onRetry={() => load()}
             onNew={() => setTab('new')}
             onCancelled={(id) => setRequests(list => list.filter(r => r.id !== id))}
+            onChanged={silentReload}
           />
         )}
       </div>

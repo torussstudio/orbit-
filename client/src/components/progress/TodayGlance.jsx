@@ -44,7 +44,7 @@ const TodayGlance = memo(function TodayGlance({ memberId }) {
   const todayMinutes = time
     ? Number(time.days?.find((d) => d.day === time.today)?.minutes || 0)
     : null;
-  const streak = heat ? computeStreaks(heat.today, heat.days) : null;
+  const streak = heat ? computeStreaks(heat.today, heat.days, heat.leave_days || []) : null;
   const badge = streak ? milestoneFor(streak.current) : 0;
   const next = streak ? nextMilestone(streak.current) : null;
 

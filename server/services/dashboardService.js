@@ -498,9 +498,24 @@ async function getActivityHeatmap(memberId) {
   );
 
   const days = rows.filter((r) => r.day).map((r) => ({ day: r.day, count: r.n }));
+  const today = rows[0]?.today || null;
+
+  // Leave days and company holidays: they neither break nor add to a streak.
+  let leaveDays = [];
+  if (today) {
+    const start = new Date(`${today}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - (HEATMAP_DAYS - 1));
+    leaveDays = await require("./leaveService").getDaysOff(
+      memberId,
+      start.toISOString().slice(0, 10),
+      today,
+    );
+  }
+
   return {
-    today: rows[0]?.today || null,
+    today,
     days,
+    leave_days: leaveDays,
     total: days.reduce((sum, d) => sum + d.count, 0),
   };
 }

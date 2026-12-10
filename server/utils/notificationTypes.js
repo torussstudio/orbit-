@@ -21,6 +21,7 @@
 const GROUPS = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'projects', label: 'Projects' },
+  { id: 'followups', label: 'Follow-ups' },
   { id: 'messages', label: 'Chat notifications' },
   { id: 'reminders', label: 'Reminders' },
   { id: 'security', label: 'Security' },
@@ -39,6 +40,12 @@ const TYPES = [
   { key: 'overdue_decision', group: 'tasks', label: 'Your admin reviewed an overdue reason' },
   // utils/streakMilestones.js: your working-day streak reached a milestone (5, 10, 25 ...).
   { key: 'streak_milestone', group: 'tasks', label: 'Work streak milestone' },
+
+  // services/followupService.js, utils/followupReminder.js
+  { key: 'followup_assigned', group: 'followups', label: 'Follow-up assigned to you' },
+  { key: 'followup_done', group: 'followups', label: 'A follow-up you created was marked done', audience: 'manager' },
+  { key: 'followup_due', group: 'followups', label: 'Follow-up due today' },
+  { key: 'followup_overdue', group: 'followups', label: 'Follow-up overdue' },
 
   { key: 'project_member_added', group: 'projects', label: 'Added to a project' },
   { key: 'project_member_removed', group: 'projects', label: 'Removed from a project' },
