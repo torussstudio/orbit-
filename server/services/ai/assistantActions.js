@@ -24,6 +24,8 @@
  *   add_comment   anyone with access to the task.
  *   log_time      the person's own time, on their own open tasks.
  *   create_event  admins only.
+ *   create_followup / update_followup  admins only (like the Follow-ups page).
+ *   complete_followup  admins: any follow-up. members: only ones assigned to them.
  */
 
 const crypto = require('node:crypto');
@@ -40,6 +42,7 @@ const taskService = lazy('../taskService');
 const timeLogService = lazy('../timeLogService');
 const calendarService = lazy('../calendarService');
 const taskRequestService = lazy('../taskRequestService');
+const followupService = lazy('../followupService');
 const accessControl = lazy('../accessControl');
 
 const istToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: tools.TZ }).format(new Date());
@@ -128,6 +131,54 @@ const declarations = [
     },
   },
 ];
+
+declarations.push(
+  {
+    name: 'create_followup',
+    description: 'Admins only: prepare a project follow-up (a reminder to chase a client reply, payment, approval or call). Needs a project and a due date; assignees default to the person asking. Needs the person to confirm.',
+    parameters: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'The project name exactly as the person wrote it.' },
+        title: { type: 'string', description: 'What to chase, e.g. "Logo approval from client".' },
+        note: { type: 'string' },
+        due_date: { type: 'string', description: 'YYYY-MM-DD' },
+        assignees: { type: 'array', items: { type: 'string' }, description: 'Member names who will chase it. Leave empty for the person asking.' },
+      },
+      required: ['project', 'title', 'due_date'],
+    },
+  },
+  {
+    name: 'update_followup',
+    description: 'Admins only: prepare a change to a pending follow-up: title, note, due date or assignees. Needs the person to confirm.',
+    parameters: {
+      type: 'object',
+      properties: {
+        followup: { type: 'string', description: 'Follow-up title words (check the followups tool first).' },
+        project: { type: 'string', description: 'Optional project name to tell two follow-ups apart.' },
+        title: { type: 'string' },
+        note: { type: 'string' },
+        due_date: { type: 'string', description: 'YYYY-MM-DD' },
+        assignees: { type: 'array', items: { type: 'string' }, description: 'Full new list of member names.' },
+      },
+      required: ['followup'],
+    },
+  },
+  {
+    name: 'complete_followup',
+    description: 'Prepare marking a follow-up done (or reopening it with reopen: true). Admins can do any; members only follow-ups assigned to them. Needs the person to confirm.',
+    parameters: {
+      type: 'object',
+      properties: {
+        followup: { type: 'string', description: 'Follow-up title words (check the followups tool first).' },
+        project: { type: 'string', description: 'Optional project name to tell two follow-ups apart.' },
+        outcome: { type: 'string', description: 'What happened, if the person said (e.g. "Client approved").' },
+        reopen: { type: 'boolean', description: 'true to reopen a done follow-up instead.' },
+      },
+      required: ['followup'],
+    },
+  },
+);
 
 const names = new Set(declarations.map((d) => d.name));
 const isAction = (name) => names.has(name);
@@ -364,7 +415,112 @@ async function prepareEvent(user, a) {
   };
 }
 
+/* ---------- Follow-ups ---------- */
+
+// Finds one follow-up the person can see (members: only their own).
+// { followup } or { error } for the model.
+async function findFollowup(user, ref, { project, status } = {}) {
+  const value = String(ref || '').trim().toLowerCase();
+  if (!value) return fail('Which follow-up?');
+  const all = await followupService().listFollowups(user, status ? { status } : {});
+  const inProject = project ? String(project).trim().toLowerCase() : '';
+  const pool = inProject
+    ? all.filter((f) => String(f.project_name).toLowerCase().includes(inProject) || String(f.client_name || '').toLowerCase().includes(inProject))
+    : all;
+  const matches = pool.filter((f) => String(f.id) === value || String(f.title).toLowerCase().includes(value));
+  if (!matches.length) return fail(`No ${status || ''} follow-up matching "${ref}" that this person can see. Check the followups tool for the exact title.`.replace('  ', ' '));
+  const exact = matches.filter((f) => String(f.title).toLowerCase() === value);
+  if (matches.length > 1 && exact.length !== 1) {
+    return fail(`More than one follow-up matches "${ref}": ${matches.slice(0, 5).map((f) => `${f.title} (${f.project_name})`).join('; ')}. Ask which one.`);
+  }
+  return { followup: exact[0] || matches[0] };
+}
+
+async function prepareCreateFollowup(user, a) {
+  if (!tools.isManager(user)) return fail('Only admins can create follow-ups.');
+  const title = String(a.title || '').trim().slice(0, 255);
+  if (!title) return fail('What should the follow-up be about?');
+  if (!validDate(a.due_date)) return fail('A follow-up needs a due date (YYYY-MM-DD). Ask the person when it is due.');
+  if (a.due_date < istToday()) return fail(PAST_DUE);
+  const projects = await tools.findProjects(user, a.project || '');
+  if (!projects.length) {
+    const close = await tools.suggestProjects(user, a.project);
+    return fail(close.length
+      ? `There is no project called "${a.project}". Closest: ${close.map((n) => `"${n}"`).join(', ')}. Ask the person "Did you mean ${close[0]}?" and wait for a yes before preparing it again.`
+      : `No project matching "${a.project}". Ask the person to check the name.`);
+  }
+  if (projects.length > 1 && projects[0].name.toLowerCase() !== String(a.project).toLowerCase()) {
+    return fail(`"${a.project}" matches several projects: ${projects.map((p) => p.name).join(', ')}. Ask which one.`);
+  }
+  const project = projects[0];
+  let assignees = [{ id: user.id, name: 'you' }];
+  if (Array.isArray(a.assignees) && a.assignees.length) {
+    const found = await tools.findMembers(a.assignees);
+    if (!found.members) return found;
+    assignees = found.members;
+  }
+  const note = String(a.note || '').trim().slice(0, 4000);
+  return {
+    kind: 'create_followup',
+    payload: { project_id: project.id, title, note, due_date: a.due_date, assignee_ids: assignees.map((m) => m.id) },
+    preview: {
+      title: 'Create a follow-up',
+      lines: [
+        `Follow-up: ${title}`,
+        `Project: ${project.name}`,
+        `Due: ${prettyDate(a.due_date)}`,
+        `Assign to: ${assignees.map((m) => m.name).join(', ')}`,
+        note && `Note: ${note.slice(0, 600)}`,
+      ].filter(Boolean),
+    },
+  };
+}
+
+async function prepareUpdateFollowup(user, a) {
+  if (!tools.isManager(user)) return fail('Only admins can edit follow-ups.');
+  const found = await findFollowup(user, a.followup, { project: a.project, status: 'pending' });
+  if (!found.followup) return found;
+  const f = found.followup;
+  const body = {};
+  const lines = [`Follow-up: ${f.title} (${f.project_name})`];
+  if (a.title) { body.title = String(a.title).trim().slice(0, 255); lines.push(`Title: ${body.title}`); }
+  if (a.note !== undefined && a.note !== null && String(a.note).trim()) { body.note = String(a.note).trim().slice(0, 4000); lines.push(`Note: ${body.note.slice(0, 600)}`); }
+  if (a.due_date) {
+    if (!validDate(a.due_date)) return fail('Due date must be YYYY-MM-DD.');
+    if (a.due_date < istToday()) return fail(PAST_DUE);
+    body.due_date = a.due_date;
+    lines.push(`Due: ${prettyDate(f.due_date)} → ${prettyDate(a.due_date)}`);
+  }
+  if (Array.isArray(a.assignees) && a.assignees.length) {
+    const members = await tools.findMembers(a.assignees);
+    if (!members.members) return members;
+    body.assignee_ids = members.members.map((m) => m.id);
+    lines.push(`Assign to: ${members.members.map((m) => m.name).join(', ')}`);
+  }
+  if (!Object.keys(body).length) return fail('What should change on the follow-up?');
+  return { kind: 'update_followup', payload: { followup_id: f.id, body }, preview: { title: 'Update a follow-up', lines } };
+}
+
+async function prepareCompleteFollowup(user, a) {
+  const reopen = a.reopen === true;
+  const found = await findFollowup(user, a.followup, { project: a.project, status: reopen ? 'done' : 'pending' });
+  if (!found.followup) return found;
+  const f = found.followup;
+  const outcome = String(a.outcome || '').trim().slice(0, 2000);
+  return {
+    kind: 'complete_followup',
+    payload: { followup_id: f.id, done: !reopen, outcome: reopen ? '' : outcome },
+    preview: {
+      title: reopen ? 'Reopen a follow-up' : 'Mark a follow-up done',
+      lines: [`Follow-up: ${f.title} (${f.project_name})`, !reopen && outcome && `Outcome: ${outcome}`].filter(Boolean),
+    },
+  };
+}
+
 const preparers = {
+  create_followup: prepareCreateFollowup,
+  update_followup: prepareUpdateFollowup,
+  complete_followup: prepareCompleteFollowup,
   create_task: prepareCreateTask,
   update_task: prepareUpdateTask,
   add_comment: prepareComment,
@@ -441,6 +597,20 @@ async function execute(user, kind, p) {
       const entry = await timeLogService().createEntry(user.id, { ...p });
       return { text: `Logged ${Math.round((entry.minutes / 60) * 10) / 10} h on “${entry.task_title || 'the task'}”.` };
     }
+    case 'create_followup': {
+      if (!tools.isManager(user)) throw httpError(403, 'Only admins can create follow-ups.');
+      const created = await followupService().createFollowup(user, { ...p });
+      return { text: `Created follow-up “${created.title}”.`, link: '/followups' };
+    }
+    case 'update_followup': {
+      if (!tools.isManager(user)) throw httpError(403, 'Only admins can edit follow-ups.');
+      const updated = await followupService().updateFollowup(user, p.followup_id, { ...p.body });
+      return { text: `Updated follow-up “${updated.title}”.`, link: '/followups' };
+    }
+    case 'complete_followup': {
+      const updated = await followupService().setDone(user, p.followup_id, { done: p.done, outcome: p.outcome });
+      return { text: p.done ? `Marked “${updated.title}” done.` : `Reopened “${updated.title}”.`, link: '/followups' };
+    }
     case 'create_event': {
       if (!tools.isManager(user)) throw httpError(403, 'Only admins can add calendar events.');
       const event = await calendarService().createEvent({ ...p }, user.id);
@@ -500,6 +670,9 @@ const KIND_LABEL = {
   add_comment: 'comment',
   log_time: 'log time',
   create_event: 'calendar event',
+  create_followup: 'create follow-up',
+  update_followup: 'update follow-up',
+  complete_followup: 'follow-up done/reopen',
 };
 
 async function recent(user, limit = 5) {

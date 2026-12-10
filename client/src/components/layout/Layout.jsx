@@ -3,6 +3,7 @@ import { Outlet, NavLink, useNavigate, Link, useLocation } from 'react-router-do
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../ui/NotificationBell';
 import OrbitAssistant from '../assistant/OrbitAssistant';
+import QuickAddModal from '../assistant/QuickAddModal';
 import ConfirmModal from '../ui/ConfirmModal';
 import api from '../../api/client';
 import { attachInteractions, observeBars, observeReveal, preloadMotion } from '../../utils/motion';
@@ -48,6 +49,7 @@ const ICONS = {
   // Bars: Member Activity (managers: daily task counts per member)
   activity: 'M18 20V10M12 20V4M6 20v-6',
   search: 'M21 21l-4.35-4.35M19 11a8 8 0 11-16 0 8 8 0 0116 0z',
+  plus: 'M12 5v14M5 12h14',
   close: 'M18 6L6 18M6 6l12 12',
   menu: 'M3 12h18M3 6h18M3 18h18',
   chevronDown: 'M6 9l6 6 6-6',
@@ -606,6 +608,18 @@ export default function Layout() {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+
+  // Alt+N opens Quick add from anywhere (also while typing in a field).
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyN') return;
+      e.preventDefault();
+      setQuickAddOpen(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   const [newRequests, setNewRequests] = useState(0);
   const [newReviews, setNewReviews] = useState(0);
   const [newAssigned, setNewAssigned] = useState(0);
@@ -1150,8 +1164,19 @@ export default function Layout() {
           </button>
 
           {/* Search: inline from md up */}
-          <div className="hidden min-w-0 flex-1 md:flex">
+          <div className="hidden min-w-0 flex-1 md:flex md:items-center md:gap-3">
             <GlobalSearch />
+            <button
+              type="button"
+              onClick={() => setQuickAddOpen(true)}
+              aria-label="Quick add task (Alt+N)"
+              title="Quick add task (Alt+N)"
+              className={`flex h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-2)] px-3 text-[13px] font-semibold text-[var(--text-2)] transition-colors hover:border-[var(--border-bright)] hover:bg-[var(--bg-3)] hover:text-[var(--text)] ${focusRing}`}
+            >
+              <Icon d={ICONS.plus} className="h-[14px] w-[14px] shrink-0 text-[var(--accent)]" />
+              Quick add
+              <kbd className="rounded border border-[var(--border)] bg-[var(--bg-3)] px-1.5 py-px text-[10px] font-normal text-[var(--text-3)]" style={{ fontFamily: 'var(--font-mono)' }}>Alt N</kbd>
+            </button>
           </div>
 
           <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2 md:gap-3">
@@ -1238,6 +1263,8 @@ export default function Layout() {
             </div>
           )}
         </header>
+
+        {quickAddOpen && <QuickAddModal onClose={() => setQuickAddOpen(false)} />}
 
         {/* Screen readers: announce when new task requests or review items arrive */}
         <div role="status" aria-live="polite" className="sr-only">

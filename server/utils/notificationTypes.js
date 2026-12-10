@@ -40,6 +40,10 @@ const TYPES = [
   { key: 'overdue_decision', group: 'tasks', label: 'Your admin reviewed an overdue reason' },
   // utils/streakMilestones.js: your working-day streak reached a milestone (5, 10, 25 ...).
   { key: 'streak_milestone', group: 'tasks', label: 'Work streak milestone' },
+  // utils/staleTaskNudge.js: a started task of yours had no update for a few days.
+  { key: 'task_stale', group: 'reminders', label: 'Task has gone quiet' },
+  // utils/staleTaskNudge.js: tasks have been waiting in In Review for a few days.
+  { key: 'review_waiting', group: 'reminders', label: 'Tasks waiting for review', audience: 'manager' },
 
   // services/followupService.js, utils/followupReminder.js
   { key: 'followup_assigned', group: 'followups', label: 'Follow-up assigned to you' },

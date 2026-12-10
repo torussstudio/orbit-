@@ -477,6 +477,16 @@ const {
 scheduleFollowupReminders();
 
 /*
+ * Proactive nudges: started tasks that went quiet, and tasks waiting in
+ * review. On by default; off with STALE_NUDGES_ENABLED=false.
+ */
+const {
+  scheduleStaleTaskNudges,
+} = require("./utils/staleTaskNudge");
+
+scheduleStaleTaskNudges();
+
+/*
  * Cleanup of old refresh-token rows is OFF
  * unless REFRESH_TOKEN_CLEANUP_ENABLED=true.
  */
