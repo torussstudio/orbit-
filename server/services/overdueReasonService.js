@@ -3,6 +3,7 @@ const { LEAF_TASK, IN_LIVE_PROJECT } = require("../utils/taskScope");
 const { createNotification } = require("../utils/pushNotify");
 const liveEvents = require("./liveEvents");
 const taskService = require("./taskService");
+const { recordActivity } = require("../utils/workActivity");
 
 /*
  * Why is a task overdue?
@@ -198,6 +199,7 @@ async function saveReason(user, taskId, body = {}) {
             decided_at = NULL`,
     [row.task_id, row.member_id, row.due_day, reason, note, newDueDate],
   );
+  await recordActivity(row.member_id, "overdue");
 
   tellTaskChanged(row);
   return { ok: true };

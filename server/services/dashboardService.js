@@ -1,5 +1,6 @@
 const db = require("../db");
 const { LEAF_TASK, IN_LIVE_PROJECT } = require("../utils/taskScope");
+const { workActivitySql } = require("../utils/workActivity");
 const { LIST_SAFETY_LIMIT, TOTAL_COLUMN, splitTotal } = require("../utils/listLimit");
 
 /*
@@ -460,10 +461,11 @@ async function getDashboardData(user) {
 
 /*
  * Member activity heatmap (GitHub-style): how many things the member did on
- * each IST day over the last HEATMAP_DAYS days. It tracks task activity: the
- * task actions the member performed (create, stage change, ...) and their
- * task comments. Sundays (the office's weekly day off) are left out, and so
- * are days with nothing (the client fills those in as empty squares).
+ * each IST day over the last HEATMAP_DAYS days. What counts is listed in
+ * utils/workActivity.js. All chat messages of a day count as one activity, so
+ * a busy chat doesn't drown out the work. Sundays (the office's weekly day
+ * off) are left out, and so are days with nothing (the client fills those in
+ * as empty squares).
  */
 const HEATMAP_DAYS = 371; // 53 weeks
 
@@ -474,22 +476,21 @@ async function getActivityHeatmap(memberId) {
               (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ${HEATMAP_DAYS - 1} AS start_day
      ),
      ev AS (
-       SELECT (a.created_at AT TIME ZONE 'Asia/Kolkata')::date AS day
-         FROM task_activity a, w
-        WHERE a.actor_id = $1
-          AND a.created_at >= (w.start_day::timestamp AT TIME ZONE 'Asia/Kolkata')
-       UNION ALL
-       SELECT (c.created_at AT TIME ZONE 'Asia/Kolkata')::date
-         FROM task_comments c, w
-        WHERE c.author_id = $1
-          AND c.created_at >= (w.start_day::timestamp AT TIME ZONE 'Asia/Kolkata')
+       SELECT (x.at AT TIME ZONE 'Asia/Kolkata')::date AS day, x.kind
+         FROM (${workActivitySql({
+           member: (col) => `${col} = $1`,
+           since: "(SELECT start_day::timestamp AT TIME ZONE 'Asia/Kolkata' FROM w)",
+         })}) x
      )
      SELECT to_char(w.today, 'YYYY-MM-DD') AS today,
             to_char(g.day, 'YYYY-MM-DD') AS day,
             g.n
        FROM w
        LEFT JOIN (
-         SELECT day, COUNT(*)::int AS n FROM ev
+         SELECT day,
+                (COUNT(*) FILTER (WHERE kind <> 'chat')
+                 + MAX(CASE WHEN kind = 'chat' THEN 1 ELSE 0 END))::int AS n
+           FROM ev
           WHERE EXTRACT(ISODOW FROM day) <> 7
           GROUP BY day
        ) g ON true

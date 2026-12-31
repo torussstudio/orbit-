@@ -83,7 +83,7 @@ const TodayGlance = memo(function TodayGlance({ memberId }) {
             ? next
               ? `Best ${streak.longest} · next badge at ${next} days`
               : `Best ${streak.longest} days`
-            : "Task updates and comments"}
+            : "Any work activity on Orbit"}
         </div>
       </div>
     </>

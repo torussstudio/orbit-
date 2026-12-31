@@ -923,6 +923,45 @@ const initDB = async () => {
     )
   `);
 
+  // Work activity whose own table keeps only the latest date: task requests
+  // (sent / edited), follow-ups marked done and overdue reasons. One row per
+  // action, for the work streak (utils/workActivity.js). Additive.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_activity_events (
+      member_id ${refType(memberIdType)} NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_member_activity_events_member_created
+    ON member_activity_events (member_id, created_at)
+  `);
+  // Past activity, as far as the dates still exist. edited_at of an approved
+  // request is skipped: a manager's approval sets it too.
+  await runOnce("backfill_member_activity_events_v1", async () => {
+    await pool.query(`
+      INSERT INTO member_activity_events (member_id, kind, created_at)
+      SELECT requested_by, 'request', created_at FROM task_requests
+       WHERE created_at IS NOT NULL
+      UNION ALL
+      SELECT requested_by, 'request', edited_at FROM task_requests
+       WHERE edited_at IS NOT NULL AND status <> 'approved'
+      UNION ALL
+      SELECT requested_by, 'request', pending_change_at FROM task_requests
+       WHERE pending_change_at IS NOT NULL
+      UNION ALL
+      SELECT completed_by, 'followup', completed_at FROM project_followups
+       WHERE completed_by IS NOT NULL AND completed_at IS NOT NULL
+      UNION ALL
+      SELECT member_id, 'overdue', created_at FROM task_delay_reasons
+       WHERE created_at IS NOT NULL
+      UNION ALL
+      SELECT member_id, 'overdue', updated_at FROM task_delay_reasons
+       WHERE updated_at > created_at
+    `);
+  });
+
   // -------------------------------------------------------------------
   // Messages: members <-> admin team (shared inbox).
   //
@@ -985,6 +1024,10 @@ const initDB = async () => {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_messages_conversation_created
     ON messages (conversation_id, created_at DESC, id DESC)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_messages_sender_created
+    ON messages (sender_id, created_at)
   `);
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_conversations_last_message
@@ -1185,6 +1228,10 @@ const initDB = async () => {
       expires_at TIMESTAMPTZ NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_direct_messages_sender_created
+    ON direct_messages (sender_id, created_at)
   `);
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_created

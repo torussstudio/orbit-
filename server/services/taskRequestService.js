@@ -1,6 +1,7 @@
 // Uses the same pg pool as the rest of the server.
 const pool = require('../db');
 const { sendToMany, createNotification } = require('../utils/pushNotify');
+const { recordActivity } = require('../utils/workActivity');
 const { LIST_SAFETY_LIMIT, TOTAL_COLUMN, splitTotal } = require('../utils/listLimit');
 const liveEvents = require('./liveEvents');
 
@@ -47,6 +48,7 @@ async function createRequest({ title, project_name, description, due_date, reque
                requested_by, created_at, status`,
     [title, project_name, description, due_date, requested_by]
   );
+  await recordActivity(requested_by, 'request');
   liveEvents.taskRequestChanged(requested_by);
   return rows[0];
 }
@@ -382,6 +384,7 @@ async function editRequest(id, user, body) {
     [id, fields.title, fields.project_name, fields.description, fields.due_date, user.id]
   );
   if (!rows[0]) throw await notPendingError(id);
+  await recordActivity(user.id, 'request');
 
   const request = await getRequest(id);
   liveEvents.taskRequestChanged(user.id);
@@ -419,6 +422,7 @@ async function proposeChange(id, user, body) {
     [id, JSON.stringify(fields), user.id]
   );
   if (!rows[0]) throw httpError(409, 'This request can no longer be changed.');
+  await recordActivity(user.id, 'request');
 
   const request = await getRequest(id);
   liveEvents.taskRequestChanged(user.id);

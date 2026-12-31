@@ -2,6 +2,7 @@
 
 const db = require("../db");
 const { createNotification } = require("../utils/pushNotify");
+const { recordActivity } = require("../utils/workActivity");
 
 /*
  * Project follow-ups.
@@ -390,6 +391,7 @@ async function setDone(user, id, { done = true, outcome } = {}) {
         WHERE id = $1`,
       [existing.id, text, user.id],
     );
+    if (existing.status !== "done") await recordActivity(user.id, "followup");
   } else {
     await db.query(
       `UPDATE project_followups

@@ -2,13 +2,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../../api/client";
 
 /*
- * GitHub-style daily task-activity heatmap for one member: 53 weeks (Monday to
+ * GitHub-style daily work-activity heatmap for one member: 53 weeks (Monday to
  * Saturday rows, Sunday is the office day off), one square per IST day, five
  * levels from the member's own counts.
  * Data: GET /dashboard/members/:id/activity-heatmap.
  *
- * Activity = what the member did on tasks: task actions (create, stage
- * change, ...) and task comments.
+ * Activity = what the member did on Orbit: task updates, comments, time log,
+ * chat, task requests, follow-ups and overdue reasons (the exact rule is in
+ * server/utils/workActivity.js).
  */
 
 const WEEKS = 53;
@@ -334,7 +335,7 @@ const ActivityHeatmap = memo(function ActivityHeatmap({ memberId }) {
           )}
         </h2>
         <span className="text-[11px] text-[color:var(--text-3)]">
-          Task updates and comments, Monday to Saturday
+          Tasks, comments, time log, chat, requests and follow-ups, Monday to Saturday
         </span>
       </div>
 

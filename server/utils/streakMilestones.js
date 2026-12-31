@@ -4,8 +4,8 @@
  * Work-streak milestone notifications.
  *
  * A member's streak is the number of working days in a row (Monday to
- * Saturday, Sunday never breaks or adds to it) on which they did task
- * activity: a task action (create, stage change, ...) or a task comment.
+ * Saturday, Sunday never breaks or adds to it) on which they did any work
+ * activity: tasks, comments, time log, chat, ... (utils/workActivity.js).
  * It is the same streak the dashboard heatmap shows.
  *
  * When a member's streak, counting today, reaches a milestone (MILESTONES)
@@ -27,6 +27,7 @@
 const db = require('../db');
 const { createNotification } = require('./pushNotify');
 const { kolkataNow } = require('./deadlineReminder');
+const { workActivitySql } = require('./workActivity');
 
 const LOG = '[streakMilestones]';
 const TIME_ZONE = 'Asia/Kolkata';
@@ -80,29 +81,22 @@ async function runStreakMilestones(options = {}) {
   }
 
   try {
-    // Only members with task activity today can have just reached a
+    // Only members with activity today can have just reached a
     // milestone, so only their history is read.
     const { rows } = await db.query(
       `WITH active AS (
-         SELECT a.actor_id AS member_id
-           FROM task_activity a
-          WHERE a.actor_id IS NOT NULL
-            AND (a.created_at AT TIME ZONE '${IST}')::date = $1::date
-         UNION
-         SELECT c.author_id
-           FROM task_comments c
-          WHERE (c.created_at AT TIME ZONE '${IST}')::date = $1::date
+         SELECT DISTINCT x.member_id
+           FROM (${workActivitySql({
+             member: (col) => `${col} IS NOT NULL`,
+             since: `($1::date::timestamp AT TIME ZONE '${IST}')`,
+           })}) x
        ),
        ev AS (
-         SELECT a.actor_id AS member_id, (a.created_at AT TIME ZONE '${IST}')::date AS day
-           FROM task_activity a
-          WHERE a.actor_id IN (SELECT member_id FROM active)
-            AND a.created_at >= (($1::date - ${LOOKBACK_DAYS})::timestamp AT TIME ZONE '${IST}')
-         UNION
-         SELECT c.author_id, (c.created_at AT TIME ZONE '${IST}')::date
-           FROM task_comments c
-          WHERE c.author_id IN (SELECT member_id FROM active)
-            AND c.created_at >= (($1::date - ${LOOKBACK_DAYS})::timestamp AT TIME ZONE '${IST}')
+         SELECT DISTINCT x.member_id, (x.at AT TIME ZONE '${IST}')::date AS day
+           FROM (${workActivitySql({
+             member: (col) => `${col} IN (SELECT member_id FROM active)`,
+             since: `(($1::date - ${LOOKBACK_DAYS})::timestamp AT TIME ZONE '${IST}')`,
+           })}) x
        )
        SELECT ev.member_id, to_char(ev.day, 'YYYY-MM-DD') AS day
          FROM ev
@@ -150,7 +144,7 @@ async function runStreakMilestones(options = {}) {
       const notification = await createNotification(
         id,
         'Work streak milestone',
-        `${streak} working days in a row with task activity. Keep it going!`,
+        `${streak} working days in a row with activity on Orbit. Keep it going!`,
         {
           type: 'streak_milestone',
           url: '/',
