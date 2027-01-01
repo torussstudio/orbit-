@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useLiveRefetch, DIRECT_THREAD_EVENTS, DIRECT_TYPING_EVENTS } from '../hooks/useLiveEvents';
+import { useLiveRefetch, MESSAGE_EVENTS, DIRECT_THREAD_EVENTS, DIRECT_TYPING_EVENTS } from '../hooks/useLiveEvents';
 import { ChatAttachmentCard, ChatMediaPreview, PendingChatAttachment } from '../components/messages/ChatMediaPreview';
 import {
   ChatSearchBar, Highlight, OnlineDot, ReactionChips, ReactionPicker, ReadTicks, TypingBubble, TypingDots,
@@ -85,6 +85,7 @@ const DateDivider = ({ label }) => (
 /* ---------- Presentation helpers (no logic) ---------- */
 
 const ICONS = {
+  team: ['M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2', 'M9 11a4 4 0 100-8 4 4 0 000 8z', 'M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75'],
   plus: ['M12 5v14M5 12h14'],
   clip: ['m21 11-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9'],
   smile: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M8.5 14.2a4.5 4.5 0 0 0 7 0', 'M9 9.5h.01', 'M15 9.5h.01'],
@@ -188,6 +189,40 @@ const MessageSkeleton = () => (
     {['w-3/5', 'w-2/5 ml-auto', 'w-1/2', 'w-2/3 ml-auto'].map((w, i) => <div key={i} className={`h-12 animate-pulse rounded-2xl bg-[var(--bg-3)] ${w}`} />)}
   </div>
 );
+
+// The member's chat with the admin team, always first in the list. Messages
+// to everyone arrive there, so new ones must show here too.
+function AdminTeamRow({ onOpen, className }) {
+  const [unread, setUnread] = useState(0);
+  const load = useCallback(async () => {
+    try {
+      const { data } = await api.get('/messages/unread-count', { silent: true });
+      setUnread(Number(data?.count) || 0);
+    } catch { /* keep the last known number */ }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useLiveRefetch(MESSAGE_EVENTS, load, { delay: 400 });
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-200 hover:bg-[var(--bg-3)] active:scale-[0.99] ${className}`}
+    >
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-white">
+        <Icon name="team" className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-sm tracking-tight text-[color:var(--text)] ${unread > 0 ? 'font-semibold' : 'font-medium'}`}>Admin team</span>
+        <span className={`mt-0.5 block truncate text-xs ${unread > 0 ? 'text-[color:var(--text-2)]' : 'text-[color:var(--text-3)]'}`}>
+          {unread > 0 ? `${unread} new ${unread === 1 ? 'message' : 'messages'}` : 'Announcements and replies from admins'}
+        </span>
+      </span>
+      {unread > 0 && <span aria-hidden="true" className="min-w-[20px] rounded-md bg-[var(--accent)] px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums text-white">{unread > 99 ? '99+' : unread}</span>}
+    </button>
+  );
+}
 
 export default function DirectMessages() {
   const { isManager, user } = useAuth();
@@ -716,9 +751,7 @@ export default function DirectMessages() {
           )}
 
           <nav aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
-            <button type="button" onClick={() => navigate('/messages')} className={`mb-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[color:var(--text-2)] transition duration-200 hover:bg-[var(--bg-3)] hover:text-[color:var(--text)] ${focusRing}`}>
-              <Icon name="back" className="h-3.5 w-3.5" />Admin team messages
-            </button>
+            <AdminTeamRow onOpen={() => navigate('/messages')} className={focusRing} />
             {loading ? <ChatListSkeleton /> : conversations.length ? conversations.map((c) => {
               const active = same(c.id, conversationId);
               return (
