@@ -52,6 +52,7 @@ const STATUS_FILTERS = [
   { value: "all", label: "All" },
   { value: "active", label: "Active" },
   { value: "inactive", label: "Inactive" },
+  { value: "locked", label: "Locked" },
 ];
 
 // First click on a column sorts in this direction; second click reverses; third clears.
@@ -900,6 +901,14 @@ const MemberRow = memo(function MemberRow({
             />
             {m.active ? "Active" : "Inactive"}
           </span>
+          {m.locked_at && (
+            <span
+              title={`Locked for inactivity on ${formatDate(m.locked_at)}`}
+              className="ml-2 inline-block rounded-md bg-[color:color-mix(in_srgb,var(--danger)_12%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--danger)]"
+            >
+              Locked
+            </span>
+          )}
         </td>
 
         {isManager && (
@@ -1670,6 +1679,7 @@ export default function Members() {
       if (roleFilter !== "all" && m.role !== roleFilter) continue;
       if (statusFilter === "active" && !m.active) continue;
       if (statusFilter === "inactive" && m.active) continue;
+      if (statusFilter === "locked" && !m.locked_at) continue;
       if (q && !text.includes(q)) continue;
       list.push(m);
     }

@@ -1,5 +1,6 @@
 'use strict';
 
+const bcrypt = require('bcryptjs');
 const db = require('../db');
 const liveEvents = require('../services/liveEvents');
 
@@ -17,6 +18,35 @@ function httpError(message, status) {
   err.status = status;
   err.expose = true;
   return err;
+}
+
+// Every password hash uses the same cost, so answering a login takes the
+// same time for every account (see DUMMY_PASSWORD_HASH in authService).
+const PASSWORD_HASH_ROUNDS = 12;
+
+function hashPassword(password) {
+  return bcrypt.hash(String(password), PASSWORD_HASH_ROUNDS);
+}
+
+// One line of text: names are put into mails, where a line break would let
+// someone add lines of their own.
+function cleanMemberName(name) {
+  const value =
+    typeof name === 'string'
+      ? name.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ').trim()
+      : '';
+
+  if (!value || value.length > 255) {
+    throw httpError('Enter a valid name.', 400);
+  }
+
+  return value;
+}
+
+function assertRole(role) {
+  if (!['member', 'manager'].includes(role)) {
+    throw httpError('Choose a valid role.', 400);
+  }
 }
 
 // Trimmed + lowercased. null / undefined are returned unchanged.
@@ -150,6 +180,10 @@ module.exports = {
   deleteMemberRecord,
   MIN_PASSWORD_LENGTH,
   httpError,
+  PASSWORD_HASH_ROUNDS,
+  hashPassword,
+  cleanMemberName,
+  assertRole,
   normalizeEmail,
   assertPasswordLength,
   assertEmailAvailable,

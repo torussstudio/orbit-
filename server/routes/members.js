@@ -1,5 +1,6 @@
 const router = require("express").Router();
 const { auth, managerOnly } = require("../middleware/auth");
+const { invitationLimiter } = require("../middleware/rateLimit");
 const memberController = require("../controllers/memberController");
 
 router.get("/", auth, memberController.getAllMembers);
@@ -8,8 +9,8 @@ router.post("/", auth, managerOnly, memberController.createInvitation);
 router.post("/direct", auth, managerOnly, memberController.createMember);
 router.get("/invitations/pending", auth, managerOnly, memberController.listPendingInvitations);
 router.post("/invitations/:id/decision", auth, managerOnly, memberController.decideInvitation);
-router.get("/invitation/:token", memberController.getInvitation);
-router.post("/invitation/:token/accept", memberController.acceptInvitation);
+router.get("/invitation/:token", invitationLimiter, memberController.getInvitation);
+router.post("/invitation/:token/accept", invitationLimiter, memberController.acceptInvitation);
 router.post("/onboarding/complete", auth, memberController.completeOnboarding);
 router.put("/:id", auth, managerOnly, memberController.updateMember);
 router.patch("/:id/deactivate", auth, managerOnly, memberController.deactivateMember);

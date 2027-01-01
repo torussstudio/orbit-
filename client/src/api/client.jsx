@@ -398,6 +398,14 @@ export function refreshAccessToken() {
           setLogoutNotice("revoked");
         }
 
+        // The account was locked for inactivity.
+        if (
+          refreshError.response?.data
+            ?.code === "ACCOUNT_LOCKED"
+        ) {
+          setLogoutNotice("locked");
+        }
+
         throw refreshError;
       })
       .finally(() => {

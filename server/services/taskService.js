@@ -909,9 +909,11 @@ async function updateTask(taskId, data, user) {
      */
     if (assigneeIdsProvided) {
       await client.query(
+        // Only the people taken off: the others keep their assigned_at.
         `DELETE FROM task_assignees
-         WHERE task_id=$1`,
-        [taskId],
+         WHERE task_id=$1
+           AND NOT (member_id::text = ANY($2::text[]))`,
+        [taskId, assigneeIds.map(String)],
       );
 
       for (const mid of assigneeIds) {

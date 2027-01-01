@@ -1,12 +1,11 @@
 "use strict";
 
 const crypto = require("crypto");
-const bcrypt = require("bcryptjs");
 const nodemailer = require("nodemailer");
 const db = require("../db");
 const liveEvents = require("./liveEvents");
 const { createNotification } = require("../utils/pushNotify");
-const { normalizeEmail, assertPasswordLength, assertEmailAvailable, isEmailUniqueViolation, emailTakenError } = require("../utils/accountRules");
+const { hashPassword, cleanMemberName, normalizeEmail, assertPasswordLength, assertEmailAvailable, isEmailUniqueViolation, emailTakenError } = require("../utils/accountRules");
 
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 const httpError = (message, status = 400) => Object.assign(new Error(message), { status, expose: true });
@@ -37,9 +36,8 @@ function escapeHtml(value) {
 }
 
 async function createInvitation({ name, email: rawEmail, password, role = "member" }, createdBy) {
-  const cleanName = String(name || "").trim();
+  const cleanName = cleanMemberName(name);
   const email = normalizeEmail(rawEmail);
-  if (!cleanName || cleanName.length > 255) throw httpError("Enter a valid member name.");
   if (!email) throw httpError("Enter a valid email address.");
   if (!['member', 'manager'].includes(role)) throw httpError("Choose a valid role.");
   assertPasswordLength(password);
@@ -49,7 +47,7 @@ async function createInvitation({ name, email: rawEmail, password, role = "membe
   const { from, transport } = mailTransport();
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   let rows;
   try {
     ({ rows } = await db.query(
@@ -81,8 +79,12 @@ async function createInvitation({ name, email: rawEmail, password, role = "membe
   return { success: true, message: "Invitation email sent." };
 }
 
-async function getInvitation(token) {
+function assertTokenShape(token) {
   if (typeof token !== "string" || token.length < 30 || token.length > 100) throw httpError("This invitation link is invalid or expired.", 404);
+}
+
+async function getInvitation(token) {
+  assertTokenShape(token);
   const { rows } = await db.query(
     `SELECT name,email,status,expires_at FROM member_invitations WHERE token_hash=$1 LIMIT 1`,
     [hashToken(token)],
@@ -95,30 +97,34 @@ async function getInvitation(token) {
 }
 
 async function acceptInvitation(token) {
+  assertTokenShape(token);
   const client = await db.connect();
+  let invitation;
+  let managers;
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
       `SELECT * FROM member_invitations WHERE token_hash=$1 FOR UPDATE`,
       [hashToken(token)],
     );
-    const invitation = rows[0];
+    invitation = rows[0];
     if (!invitation || invitation.status !== "pending" || new Date(invitation.expires_at) <= new Date()) {
       throw httpError("This invitation link is invalid, expired, or already used.", 410);
     }
     await client.query("UPDATE member_invitations SET status='accepted',accepted_at=NOW() WHERE id=$1", [invitation.id]);
-    const { rows: managers } = await client.query("SELECT id FROM members WHERE active=true AND role='manager'");
+    ({ rows: managers } = await client.query("SELECT id FROM members WHERE active=true AND role='manager'"));
     await client.query("COMMIT");
-    await Promise.all(managers.map(({ id }) => createNotification(id, "New member awaiting approval", `${invitation.name} accepted an Orbit invitation.`, {
-      type: "member_invitation", eventKey: `member-invitation:${invitation.id}:accepted`, entityId: invitation.id, entityType: "member_invitation", url: "/members",
-    })));
-    return { success: true, message: "Thanks. Your request is waiting for manager approval." };
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     throw err;
   } finally {
     client.release();
   }
+  // The database connection is given back before notifying.
+  await Promise.all(managers.map(({ id }) => createNotification(id, "New member awaiting approval", `${invitation.name} accepted an Orbit invitation.`, {
+    type: "member_invitation", eventKey: `member-invitation:${invitation.id}:accepted`, entityId: invitation.id, entityType: "member_invitation", url: "/members",
+  })));
+  return { success: true, message: "Thanks. Your request is waiting for manager approval." };
 }
 
 async function listPendingInvitations() {
@@ -132,37 +138,26 @@ async function listPendingInvitations() {
 
 async function decideInvitation(id, managerId, decision) {
   const client = await db.connect();
+  let invitation;
+  let inserted;
   try {
     await client.query("BEGIN");
     const { rows } = await client.query("SELECT * FROM member_invitations WHERE id=$1 FOR UPDATE", [id]);
-    const invitation = rows[0];
+    invitation = rows[0];
     if (!invitation || invitation.status !== "accepted") throw httpError("This approval request is no longer pending.", 409);
     if (decision === "reject") {
       await client.query("UPDATE member_invitations SET status='rejected',password_hash='!revoked!',decided_at=NOW(),decided_by=$2 WHERE id=$1", [id, managerId]);
       await client.query("COMMIT");
       return { success: true, status: "rejected" };
     }
-    const { rows: inserted } = await client.query(
+    ({ rows: inserted } = await client.query(
       `INSERT INTO members (name,email,password_hash,role,birthday,skills,onboarding_pending)
        VALUES ($1,$2,$3,$4,$5,$6,true)
        RETURNING id,name,email,role,birthday,skills,active,created_at,avatar_url`,
       [invitation.name, invitation.email, invitation.password_hash, invitation.role, invitation.birthday, invitation.skills || []],
-    );
+    ));
     await client.query("UPDATE member_invitations SET status='approved',password_hash='!transferred!',decided_at=NOW(),decided_by=$2 WHERE id=$1", [id, managerId]);
     await client.query("COMMIT");
-    liveEvents.memberChanged(inserted[0].id);
-    try {
-      const { from, transport } = mailTransport();
-      await transport.sendMail({
-        from: `Orbit <${from}>`,
-        to: invitation.email,
-        subject: "Your Orbit account is approved",
-        text: `Hi ${invitation.name},\n\nYour Orbit account has been approved. You can now sign in at ${process.env.APP_PUBLIC_URL || process.env.FRONTEND_URL || "https://orbit.toruss.agency"} using the password shared with you by your administrator.`,
-      });
-    } catch (mailErr) {
-      console.error("[member-invitation] approval email failed:", mailErr.message);
-    }
-    return { success: true, status: "approved", member: inserted[0] };
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     if (isEmailUniqueViolation(err)) throw emailTakenError();
@@ -170,6 +165,20 @@ async function decideInvitation(id, managerId, decision) {
   } finally {
     client.release();
   }
+  // Saved, and the database connection given back, before the mail is sent.
+  liveEvents.memberChanged(inserted[0].id);
+  try {
+    const { from, transport } = mailTransport();
+    await transport.sendMail({
+      from: `Orbit <${from}>`,
+      to: invitation.email,
+      subject: "Your Orbit account is approved",
+      text: `Hi ${invitation.name},\n\nYour Orbit account has been approved. You can now sign in at ${process.env.APP_PUBLIC_URL || process.env.FRONTEND_URL || "https://orbit.toruss.agency"} using the password shared with you by your administrator.`,
+    });
+  } catch (mailErr) {
+    console.error("[member-invitation] approval email failed:", mailErr.message);
+  }
+  return { success: true, status: "approved", member: inserted[0] };
 }
 
 async function completeOnboarding(memberId) {

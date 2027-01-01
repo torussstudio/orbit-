@@ -1,3 +1,13 @@
+/*
+ * What of the address goes into the log. The invitation token is a secret
+ * link, and the query string can hold search text and email addresses.
+ */
+function loggedPath(url) {
+  return String(url)
+    .split("?")[0]
+    .replace(/(\/members\/invitation\/)[^/]+/i, "$1[token]");
+}
+
 function requestLogger(req, res, next) {
   const startedAt = Date.now();
 
@@ -6,7 +16,7 @@ function requestLogger(req, res, next) {
       `${JSON.stringify({
         event: "http_request",
         method: req.method,
-        path: req.originalUrl,
+        path: loggedPath(req.originalUrl),
         status: res.statusCode,
         durationMs: Date.now() - startedAt,
       })}\n`,
@@ -16,4 +26,4 @@ function requestLogger(req, res, next) {
   next();
 }
 
-module.exports = { requestLogger };
+module.exports = { requestLogger, loggedPath };

@@ -42,6 +42,9 @@ const {
 const { createNotification } = require("../utils/pushNotify");
 
 const {
+  PASSWORD_HASH_ROUNDS,
+  hashPassword,
+  cleanMemberName,
   normalizeEmail,
   assertPasswordLength,
   assertEmailAvailable,
@@ -52,6 +55,7 @@ const {
 } = require("../utils/accountRules");
 
 const liveEvents = require("./liveEvents");
+const { LOCK_REASON, LOCKED_MESSAGE } = require("./accountLockService");
 const { keepStoredDate } = require("../utils/dateInput");
 
 function publicUser(row) {
@@ -86,8 +90,27 @@ function authError(message, status = 401) {
  */
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
   crypto.randomBytes(16).toString("hex"),
-  12,
+  PASSWORD_HASH_ROUNDS,
 );
+
+/*
+ * Accounts made or reset before every hash used PASSWORD_HASH_ROUNDS have a
+ * cheaper hash, so a wrong password was answered faster for them than for an
+ * unknown email. Replaced at the next successful login. Never throws.
+ */
+async function upgradePasswordHash(member, password) {
+  try {
+    if (bcrypt.getRounds(member.password_hash) >= PASSWORD_HASH_ROUNDS) return;
+
+    // Only if the password was not changed in the meantime.
+    await db.query(
+      "UPDATE members SET password_hash = $1 WHERE id = $2 AND password_hash = $3",
+      [await hashPassword(password), member.id, member.password_hash],
+    );
+  } catch (err) {
+    console.error("[auth] password hash upgrade failed:", err?.message);
+  }
+}
 
 /*
  * Avatars are stored inline as data URLs and rendered as <img src>
@@ -253,6 +276,18 @@ async function loginWithPassword({ email, password, userAgent, ipAddress, truste
     throw authError("Invalid credentials");
   }
 
+  // Locked for inactivity. Said only after the right password, so it does
+  // not reveal which emails have accounts.
+  if (member.locked_at) {
+    const lockedError = authError(LOCKED_MESSAGE, 403);
+
+    lockedError.code = "ACCOUNT_LOCKED";
+
+    throw lockedError;
+  }
+
+  await upgradePasswordHash(member, password);
+
   const user = publicUser(member);
 
   /*
@@ -377,6 +412,15 @@ async function refreshSession({
       throw revokedError;
     }
 
+    // Ended because the account was locked for inactivity.
+    if (stale?.revoke_reason === LOCK_REASON) {
+      const lockedError = authError("Refresh token revoked or expired");
+
+      lockedError.code = "ACCOUNT_LOCKED";
+
+      throw lockedError;
+    }
+
     throw authError("Refresh token revoked or expired");
   }
 
@@ -411,6 +455,7 @@ async function refreshSession({
         role,
         skills,
         active,
+        locked_at,
         phone,
         location,
         bio,
@@ -430,6 +475,17 @@ async function refreshSession({
     await revokeRefreshSession(sessionId, "user_inactive_or_missing");
 
     throw authError("User not found");
+  }
+
+  // A session that outlived the lock (see middleware/auth.js).
+  if (member.locked_at) {
+    await revokeRefreshSession(sessionId, LOCK_REASON);
+
+    const lockedError = authError("Refresh token revoked or expired");
+
+    lockedError.code = "ACCOUNT_LOCKED";
+
+    throw lockedError;
   }
 
   const user = publicUser(member);
@@ -878,7 +934,7 @@ async function updateProfile(memberId, body, { currentSessionId = null } = {}) {
   if (name !== undefined) {
     updates.push(`name = $${idx++}`);
 
-    values.push(name);
+    values.push(cleanMemberName(name));
   }
 
   if (email !== undefined) {
@@ -957,7 +1013,7 @@ async function updateProfile(memberId, body, { currentSessionId = null } = {}) {
   let passwordChanged = false;
 
   if (password) {
-    const hash = await bcrypt.hash(password, 12);
+    const hash = await hashPassword(password);
 
     updates.push(`password_hash = $${idx++}`);
 

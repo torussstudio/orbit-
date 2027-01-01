@@ -37,6 +37,20 @@ const resetPasswordLimiter = rateLimit({
   message: { error: "Too many attempts. Try again in a few minutes." },
 });
 
+// Links that work without signing in (invitation, account unlock), per IP.
+// One counter each, so they never use up each other's tries or those of a
+// password reset.
+const publicLinkLimiter = () =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many attempts. Try again in a few minutes." },
+  });
+const invitationLimiter = publicLinkLimiter();
+const accountLockLimiter = publicLinkLimiter();
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 2000,
@@ -62,4 +76,6 @@ module.exports = {
   streamLimiter,
   forgotPasswordLimiter,
   resetPasswordLimiter,
+  invitationLimiter,
+  accountLockLimiter,
 };

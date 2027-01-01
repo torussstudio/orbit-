@@ -2,7 +2,11 @@ const memberService = require("../services/memberService");
 const invitationService = require("../services/memberInvitationService");
 
 async function getAllMembers(req, res, next) {
-  try { res.json(await memberService.getAllMembers()); } catch (err) { next(err); }
+  try {
+    const members = await memberService.getAllMembers();
+    // Only managers see who is locked.
+    res.json(req.user.role === "manager" ? members : members.map(({ locked_at, ...member }) => member));
+  } catch (err) { next(err); }
 }
 
 async function getMemberSuggestions(req, res, next) {

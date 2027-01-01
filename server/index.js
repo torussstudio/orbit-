@@ -368,6 +368,15 @@ app.use(
 );
 
 /*
+ * Unlock page of an account locked for inactivity (no sign-in; the token
+ * from the unlock mail is the permission).
+ */
+app.use(
+  "/api/account-lock",
+  require("./routes/accountLock"),
+);
+
+/*
  * Per-user preferences (theme). Any logged-in user,
  * only ever their own row.
  */
@@ -485,6 +494,16 @@ const {
 } = require("./utils/staleTaskNudge");
 
 scheduleStaleTaskNudges();
+
+/*
+ * Inactivity lock: unlock mails need INACTIVITY_LOCK_EMAIL, automatic
+ * locking also INACTIVITY_LOCK_ENABLED=true. Off by default.
+ */
+const {
+  scheduleInactivityLock,
+} = require("./utils/inactivityLock");
+
+scheduleInactivityLock();
 
 /*
  * Cleanup of old refresh-token rows is OFF

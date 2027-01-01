@@ -113,6 +113,14 @@ async function login(req, res, next) {
       user: result.user,
     });
   } catch (err) {
+    // The code lets the sign-in page show its locked screen.
+    if (err.code === "ACCOUNT_LOCKED") {
+      return res.status(err.status).json({
+        error: err.message,
+        code: err.code,
+      });
+    }
+
     next(err);
   }
 }
@@ -180,16 +188,17 @@ async function refresh(req, res, next) {
     });
 
     /*
-     * The session was ended from another device.
+     * The session was ended from another device, or
+     * the account was locked for inactivity.
      * Same status and error text as any refused
      * refresh, plus a code the client uses to tell
      * the member why they were signed out. Old
      * clients ignore the extra field.
      */
-    if (err.code === "SESSION_REVOKED") {
+    if (err.code === "SESSION_REVOKED" || err.code === "ACCOUNT_LOCKED") {
       return res.status(401).json({
         error: err.message,
-        code: "SESSION_REVOKED",
+        code: err.code,
       });
     }
 

@@ -237,6 +237,38 @@ const initDB = async () => {
   await ensureColumn("members", "last_seen_at TIMESTAMPTZ");
   await ensureColumn("members", "avatar_url TEXT");
   await ensureColumn("members", "onboarding_pending BOOLEAN NOT NULL DEFAULT false");
+  // Inactivity lock (services/accountLockService.js).
+  await ensureColumn("members", "locked_at TIMESTAMPTZ");
+  await ensureColumn("members", "lock_exempt BOOLEAN NOT NULL DEFAULT false");
+  await ensureColumn("members", "inactivity_reset_at TIMESTAMPTZ");
+  await ensureColumn("members", "inactivity_warned_at TIMESTAMPTZ");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS member_locks (
+      id BIGSERIAL PRIMARY KEY,
+      member_id ${refType(memberIdType)} NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      source VARCHAR(20) NOT NULL,
+      locked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_activity_at TIMESTAMPTZ,
+      last_activity_kind TEXT,
+      token_hash CHAR(64) UNIQUE,
+      token_expires_at TIMESTAMPTZ,
+      mail_attempt_at TIMESTAMPTZ,
+      mail_sent_at TIMESTAMPTZ,
+      unlocked_at TIMESTAMPTZ,
+      unlocked_via VARCHAR(20)
+    )
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS member_locks_one_open
+    ON member_locks (member_id) WHERE unlocked_at IS NULL
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS inactivity_lock_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      enabled_at TIMESTAMPTZ NOT NULL,
+      last_run_at TIMESTAMPTZ NOT NULL
+    )
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS member_invitations (
@@ -406,6 +438,10 @@ const initDB = async () => {
       PRIMARY KEY (task_id, member_id)
     )
   `);
+
+  // When the member got the task. Rows from before this column get the time
+  // it was added (the real date was never saved).
+  await ensureColumn("task_assignees", "assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()");
 
   // One-time backfill: carry every existing single-assignee task over into
   // the new table. Tracked so it runs once instead of scanning `tasks`

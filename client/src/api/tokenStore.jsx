@@ -365,8 +365,8 @@ export function clearSession() {
  * ============================================================
  *
  * Why this tab was signed out, when it was not the member's
- * own doing. Today the only reason is "revoked": the session
- * was ended from another device.
+ * own doing: "revoked" (the session was ended from another
+ * device) or "locked" (the account was locked for inactivity).
  *
  * Kept in this tab's sessionStorage because the sign-out
  * reloads the page on its way to the login screen. The login

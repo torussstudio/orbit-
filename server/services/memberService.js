@@ -1,7 +1,11 @@
-const bcrypt = require("bcryptjs");
 const db = require("../db");
 const { LEAF_TASK, IN_LIVE_PROJECT } = require("../utils/taskScope");
 const {
+  hashPassword,
+  cleanMemberName,
+  assertRole,
+  isLastActiveManager,
+  httpError,
   normalizeEmail,
   assertPasswordLength,
   assertEmailAvailable,
@@ -16,7 +20,7 @@ const { keepStoredDate } = require("../utils/dateInput");
 
 async function getAllMembers() {
   const { rows } = await db.query(
-    `SELECT m.id, m.name, m.email, m.role, m.birthday, m.skills, m.active, m.created_at, m.avatar_url,
+    `SELECT m.id, m.name, m.email, m.role, m.birthday, m.skills, m.active, m.locked_at, m.created_at, m.avatar_url,
             COALESCE(tc.task_count, 0)::int AS task_count
      FROM members m
      LEFT JOIN (
@@ -43,12 +47,14 @@ async function getMemberSuggestions(search) {
 }
 
 // A manager sets this member's password, so no current password is needed.
-async function createMember({ name, email: rawEmail, password, role, birthday, skills }) {
+async function createMember({ name: rawName, email: rawEmail, password, role = "member", birthday, skills }) {
+  const name = cleanMemberName(rawName);
   const email = normalizeEmail(rawEmail);
+  assertRole(role);
   assertPasswordLength(password);
   await assertEmailAvailable(email);
 
-  const hash = await bcrypt.hash(password, 10);
+  const hash = await hashPassword(password);
   try {
     const { rows } = await db.query(
       "INSERT INTO members(name,email,password_hash,role,birthday,skills) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,email,role,birthday,skills,active",
@@ -62,8 +68,16 @@ async function createMember({ name, email: rawEmail, password, role, birthday, s
   }
 }
 
-async function updateMember(id, { name, email: rawEmail, role, birthday, skills, password }) {
+async function assertNotLastManager(id, action) {
+  if (await isLastActiveManager(id)) {
+    throw httpError(`This member is the only active manager and cannot be ${action}. Make another member a manager first.`, 409);
+  }
+}
+
+async function updateMember(id, { name: rawName, email: rawEmail, role, birthday, skills, password }) {
+  const name = cleanMemberName(rawName);
   const email = normalizeEmail(rawEmail);
+  assertRole(role);
   if (password) assertPasswordLength(password);
   await assertEmailAvailable(email, id);
 
@@ -73,6 +87,9 @@ async function updateMember(id, { name, email: rawEmail, role, birthday, skills,
     [id],
   );
   const previousRole = before[0]?.role;
+  if (previousRole === "manager" && role !== "manager") {
+    await assertNotLastManager(id, "changed to a member");
+  }
   // The Members form has no birthday field: a birthday that is missing, or
   // sent back exactly as the API returned it, keeps the stored value (see
   // utils/dateInput.js).
@@ -83,7 +100,7 @@ async function updateMember(id, { name, email: rawEmail, role, birthday, skills,
 
   try {
     if (password) {
-      const hash = await bcrypt.hash(password, 10);
+      const hash = await hashPassword(password);
       const { rows } = await db.query(
         "UPDATE members SET name=$1,email=$2,role=$3,birthday=$4,skills=$5,password_hash=$6 WHERE id=$7 RETURNING id,name,email,role,birthday,skills",
         [name, email, role, birthdayToSave, skills, hash, id],
@@ -127,14 +144,19 @@ async function updateMember(id, { name, email: rawEmail, role, birthday, skills,
 }
 
 async function deactivateMember(id) {
+  await assertNotLastManager(id, "deactivated");
   await db.query("UPDATE members SET active=false WHERE id=$1", [id]);
+  // Signed out for good: activating the member later must not bring an old
+  // device back in. No more pushes to those devices either.
+  await revokeAllRefreshTokensForMember(id, "deactivated");
+  await removeAllPushSubscriptionsForMember(id);
   // Saved: end the member's live streams now.
   liveEvents.accessChanged(id, "deactivated");
   liveEvents.memberChanged(id);
 }
 
 async function activateMember(id) {
-  await db.query("UPDATE members SET active=true WHERE id=$1", [id]);
+  await db.query("UPDATE members SET active=true, inactivity_reset_at=NOW() WHERE id=$1", [id]);
   liveEvents.memberChanged(id);
 }
 

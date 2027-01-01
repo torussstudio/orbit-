@@ -87,6 +87,28 @@ function EyeToggle({ shown, onToggle }) {
   );
 }
 
+// Takes the place of the heading while the account is locked for inactivity.
+// Same words as LOCKED_MESSAGE in server/services/accountLockService.js.
+function LockedHeading() {
+  return (
+    <div role="alert" className="mb-6 mt-5 flex flex-col items-center text-center">
+      <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-[#5b3df5]/10 px-3 py-1 text-[12px] font-semibold text-[#5b3df5]">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="10" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+        Account locked
+      </span>
+      <h1 className="mb-2.5 text-balance text-[22px] font-extrabold leading-[1.2] tracking-[-0.03em] text-[#14163b]">
+        Where have you been all this time? 👀
+      </h1>
+      <p className="text-balance text-[13px] font-medium leading-relaxed text-[#5a5e7a]">
+        Not a peep for 48 hours, so we locked your account. Go butter up your admin and they will let you back in 😄
+      </p>
+    </div>
+  );
+}
+
 function ErrorBox({ message }) {
   if (!message) return null;
   return (
@@ -238,7 +260,8 @@ export default function Login() {
   // cleared on the next successful sign-in, not when this screen opens: the
   // sign-out reloads the page on its way here, and clearing on open could
   // lose the message before the member sees it.
-  const [signedOutElsewhere] = useState(() => getLogoutNotice() === 'revoked');
+  const [logoutNotice] = useState(getLogoutNotice);
+  const [locked, setLocked] = useState(logoutNotice === 'locked');
 
   // "Resend code" countdown.
   useEffect(() => {
@@ -260,7 +283,9 @@ export default function Login() {
       clearLogoutNotice();
       navigate('/');
     } catch (err) {
-      setError(err.response?.data?.error || 'Login failed');
+      const isLocked = err.response?.data?.code === 'ACCOUNT_LOCKED';
+      setLocked(isLocked);
+      setError(isLocked ? '' : err.response?.data?.error || 'Login failed');
     } finally { setLoading(false); }
   };
 
@@ -311,6 +336,7 @@ export default function Login() {
       setNewPassword('');
       setConfirmPassword('');
       setPasswordReset(true);
+      setLocked(false);
       goTo('login');
     } catch (err) {
       setError(errorText(err, 'Could not reset the password. Try again.'));
@@ -340,16 +366,18 @@ export default function Login() {
             </div>
 
             {/* Heading */}
-            <div className="mb-4 mt-4 text-center">
-              <h1 className={`mb-2 font-extrabold leading-[1.1] tracking-[-0.03em] text-[#14163b] ${mode === 'login' ? 'text-[22px]' : 'text-[19px]'}`}>{heading.title}</h1>
-              <p className="text-[13px] font-medium text-[#6b6f8a]">{heading.subtitle}</p>
-            </div>
+            {mode === 'login' && locked ? <LockedHeading /> : (
+              <div className="mb-4 mt-4 text-center">
+                <h1 className={`mb-2 font-extrabold leading-[1.1] tracking-[-0.03em] text-[#14163b] ${mode === 'login' ? 'text-[22px]' : 'text-[19px]'}`}>{heading.title}</h1>
+                <p className="text-[13px] font-medium text-[#6b6f8a]">{heading.subtitle}</p>
+              </div>
+            )}
 
             {mode === 'login' && (
               <>
                 {passwordReset ? (
                   <InfoBox tone="success">Password changed. Sign in with your new password.</InfoBox>
-                ) : signedOutElsewhere && (
+                ) : logoutNotice === 'revoked' && !locked && (
                   <InfoBox>You were signed out from another device.</InfoBox>
                 )}
 

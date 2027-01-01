@@ -86,7 +86,7 @@ async function authenticate(req, res, next) {
     if (!member) {
       const { rows } = await db.query(
         `
-          SELECT id, role, active
+          SELECT id, role, active, locked_at
           FROM members
           WHERE id = $1
           LIMIT 1
@@ -96,7 +96,10 @@ async function authenticate(req, res, next) {
 
       member = rows[0];
 
-      if (!member || !member.active) {
+      // locked_at: locked for inactivity. A session made by a sign-in that was
+      // already running at that moment is refused here. The client then tries
+      // to refresh and is told the account is locked.
+      if (!member || !member.active || member.locked_at) {
         return res.status(401).json({
           error: "NOT_AUTHENTICATED",
         });

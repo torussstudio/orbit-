@@ -32,6 +32,8 @@ const Messages = lazy(() => import('./pages/Messages'));
 const DirectMessages = lazy(() => import('./pages/DirectMessages'));
 const InviteAcceptance = lazy(() => import('./pages/InviteAcceptance'));
 
+const UnlockAccount = lazy(() => import('./pages/UnlockAccount'));
+
 const SuspenseFallback = () => (
   <Loader label="Loading page" size="lg" variant="page" />
 );
@@ -44,6 +46,7 @@ export default function App() {
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route path="/invite/:token" element={<Suspense fallback={<SuspenseFallback />}><InviteAcceptance /></Suspense>} />
+          <Route path="/unlock" element={<Suspense fallback={<SuspenseFallback />}><UnlockAccount /></Suspense>} />
           <Route path="/login" element={<Suspense fallback={<SuspenseFallback />}><Login /></Suspense>} />
           <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>
             <Route index element={<Suspense fallback={<SuspenseFallback />}><Dashboard /></Suspense>} />

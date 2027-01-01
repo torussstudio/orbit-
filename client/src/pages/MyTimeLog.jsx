@@ -136,9 +136,18 @@ const dayHeading = (ymd) => {
 
 const sameId = (a, b) => a !== null && a !== undefined && a !== '' && String(a) === String(b);
 
-// Only an in-app path is allowed as a return target (never another site).
-const safeReturnPath = (value) =>
-  value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : '';
+// Only a page of Orbit itself. Read the way the browser reads it: a tab or a
+// backslash ("/<tab>/other.site") would otherwise lead to another website.
+const safeReturnPath = (value) => {
+  if (!value.startsWith('/')) return '';
+  try {
+    const url = new URL(value, window.location.origin);
+    const path = url.pathname + url.search + url.hash;
+    return url.origin === window.location.origin && !path.startsWith('//') ? path : '';
+  } catch {
+    return '';
+  }
+};
 
 const EMPTY_WORK = { cluster_id: '', task_id: '', task_name: '', hours: '', mins: '' };
 

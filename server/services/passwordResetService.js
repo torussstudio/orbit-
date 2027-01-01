@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 const db = require("../db");
 
 const {
+  hashPassword,
   normalizeEmail,
   assertPasswordLength,
   httpError,
@@ -67,12 +68,15 @@ function codeMinutes() {
 }
 
 function codeSecret() {
-  return (
+  const secret =
     process.env.RESET_CODE_SECRET ||
     process.env.JWT_REFRESH_SECRET ||
-    process.env.JWT_SECRET ||
-    "orbit-reset-code"
-  );
+    process.env.JWT_SECRET;
+
+  // Never a built-in value: anyone could read it in the code.
+  if (!secret) throw new Error("RESET_CODE_SECRET or JWT_REFRESH_SECRET is not set");
+
+  return secret;
 }
 
 // Tied to the member, so the same code for two members
@@ -382,7 +386,7 @@ async function resetPassword({ email, code, password }) {
 
       outOfTries = updated.attempts >= MAX_ATTEMPTS;
     } else {
-      const passwordHash = await bcrypt.hash(String(password), 10);
+      const passwordHash = await hashPassword(password);
 
       await client.query(
         "UPDATE members SET password_hash = $1 WHERE id = $2",

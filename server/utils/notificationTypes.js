@@ -71,6 +71,8 @@ const TYPES = [
   { key: 'admin_nudge', group: 'reminders', label: 'Reminder from your admin', canDisable: false },
   // services/overdueReasonService.js: the admin asks why a task is overdue.
   { key: 'overdue_reason_request', group: 'reminders', label: 'Admin asks why a task is overdue', canDisable: false },
+  // services/accountLockService.js: 36 hours without activity, locked at 48.
+  { key: 'inactivity_warning', group: 'reminders', label: 'Your account is about to be locked', canDisable: false },
   // utils/dailyReminder.js: its sends are switched off.
   { key: 'daily_digest', group: 'reminders', label: 'Daily summary', listed: false },
 
