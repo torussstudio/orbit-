@@ -11,7 +11,7 @@ import Motion from '../ui/Motion';
 import Loader from '../ui/Loader';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import { useTheme, useThemeForUser } from '../../utils/theme';
-import { useLiveRefetch, MESSAGE_EVENTS, DIRECT_MESSAGE_EVENTS } from '../../hooks/useLiveEvents';
+import { useLiveRefetch, FOLLOWUP_EVENTS, MESSAGE_EVENTS, DIRECT_MESSAGE_EVENTS } from '../../hooks/useLiveEvents';
 import OverdueReasonPrompt from '../overdue/OverdueReasonPrompt';
 
 /* ------------------------------------------------------------------ */
@@ -212,12 +212,13 @@ const subscribeTabReturn = (listener) => {
   };
 };
 
-// Per-user "last seen" marker: the newest request timestamp the manager has already looked at.
+// Per-user "last seen" marker: the newest timestamp the person has already looked at.
 const seenKey = (userId) => `orbit_requests_seen_${userId}`;
+const followupsKey = (userId) => `orbit_followups_seen_${userId}`;
 
-const readSeen = (userId) => {
+const readSeen = (userId, keyOf = seenKey) => {
   try {
-    const raw = localStorage.getItem(seenKey(userId));
+    const raw = localStorage.getItem(keyOf(userId));
     if (raw === null) return null;
     const n = Number(raw);
     return Number.isFinite(n) ? n : null;
@@ -226,9 +227,11 @@ const readSeen = (userId) => {
   }
 };
 
-const writeSeen = (userId, ts) => {
-  try { localStorage.setItem(seenKey(userId), String(ts)); } catch { /* storage unavailable */ }
+const writeSeen = (userId, ts, keyOf = seenKey) => {
+  try { localStorage.setItem(keyOf(userId), String(ts)); } catch { /* storage unavailable */ }
 };
+
+const FOLLOWUPS_PATH = '/followups';
 
 const REVIEW_PATH = '/in-review';
 // Same endpoint the In Review page loads. Response can be an array or { tasks: [...] }.
@@ -623,13 +626,14 @@ export default function Layout() {
   const [newRequests, setNewRequests] = useState(0);
   const [newReviews, setNewReviews] = useState(0);
   const [newAssigned, setNewAssigned] = useState(0);
+  const [newFollowups, setNewFollowups] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [messagesSeen, setMessagesSeen] = useState(0);
   const [messagesReady, setMessagesReady] = useState(false);
   const [welcomeBusy, setWelcomeBusy] = useState(false);
   const [welcomeError, setWelcomeError] = useState("");
   const hasNewMessages = messagesReady && unreadMessages > messagesSeen;
-  const totalNew = newRequests + newReviews + newAssigned + (hasNewMessages ? 1 : 0);
+  const totalNew = newRequests + newReviews + newAssigned + newFollowups + (hasNewMessages ? 1 : 0);
   const mainRef = useRef(null);
 
   // Each user has their own theme, saved on their account.
@@ -638,6 +642,9 @@ export default function Layout() {
   const onRequestsPage = location.pathname.startsWith(REQUESTS_PATH);
   const onReviewPage = location.pathname.startsWith(REVIEW_PATH);
   const onTaskViewPage = location.pathname.startsWith(TASKS_PATH);
+  const onFollowupsPage = location.pathname.startsWith(FOLLOWUPS_PATH);
+  const onFollowupsPageRef = useRef(onFollowupsPage);
+  onFollowupsPageRef.current = onFollowupsPage;
   const onMessagesPage = location.pathname.startsWith('/messages');
 
   const toggleCollapsed = () => {
@@ -821,6 +828,44 @@ export default function Layout() {
     };
   }, [isManager, user?.id, onTaskViewPage]);
 
+  // Follow-ups badge (everyone).
+  // Counts follow-ups and requests with news from someone else since the person last had the
+  // page open. Opening Follow-ups marks everything as seen.
+  const checkFollowups = useCallback(async () => {
+    const userId = user?.id;
+    if (!userId) return;
+    try {
+      const res = await api.get('/followups/news');
+      const stamps = (res.data?.news || []).map((at) => new Date(at).getTime()).filter(Number.isFinite);
+      const latest = stamps.length ? Math.max(...stamps) : 0;
+
+      // First run on this browser: what already exists counts as seen.
+      const seen = readSeen(userId, followupsKey);
+      if (seen === null || onFollowupsPageRef.current) {
+        if (seen === null || latest > seen) writeSeen(userId, latest, followupsKey);
+        setNewFollowups(0);
+        return;
+      }
+      setNewFollowups(stamps.filter((t) => t > seen).length);
+    } catch {
+      /* keep the last known count; try again on the next tick */
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    setNewFollowups(0);
+    checkFollowups();
+    return subscribeTabReturn(checkFollowups);
+  }, [checkFollowups]);
+
+  // Entering the page clears the badge; leaving it keeps what was seen there.
+  useEffect(() => {
+    if (onFollowupsPage) checkFollowups();
+  }, [onFollowupsPage, checkFollowups]);
+
+  // Live, or every 30 seconds when live events are off.
+  useLiveRefetch(FOLLOWUP_EVENTS, checkFollowups, { delay: 400, enabled: Boolean(user?.id) });
+
   // Messages badge (everyone): unread messages, straight from the server.
   // Unlike the badges above it is not "new since you looked": it drops when
   // the conversation is actually read (the Messages page marks it read, and
@@ -981,7 +1026,7 @@ export default function Layout() {
             { to: '/projects', icon: ICONS.projects, label: 'Projects' },
             { to: REVIEW_PATH, icon: ICONS.review, label: 'In Review', badge: newReviews },
             { to: REQUESTS_PATH, icon: ICONS.sheet, label: 'Requested Tasks', badge: newRequests },
-            { to: '/followups', icon: ICONS.followup, label: 'Follow-ups' },
+            { to: FOLLOWUPS_PATH, icon: ICONS.followup, label: 'Follow-ups', badge: newFollowups },
           ],
         },
         {
@@ -1007,7 +1052,7 @@ export default function Layout() {
           items: [
             { to: TASKS_PATH, icon: ICONS.tasks, label: 'Task View', badge: newAssigned },
             { to: '/task-request', icon: ICONS.inbox, label: 'Task Request' },
-            { to: '/followups', icon: ICONS.followup, label: 'My Follow-ups' },
+            { to: FOLLOWUPS_PATH, icon: ICONS.followup, label: 'My Follow-ups', badge: newFollowups },
             { to: '/time-log', icon: ICONS.clock, label: 'Time Log' },
           ],
         },

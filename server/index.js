@@ -476,6 +476,15 @@ const {
 scheduleDeadlineReminders();
 
 /*
+ * Repeating follow-ups: creates each day's follow-ups.
+ */
+const {
+  scheduleFollowupRepeat,
+} = require("./utils/followupRepeat");
+
+scheduleFollowupRepeat();
+
+/*
  * Follow-up reminders (due today / overdue). On by default; off with
  * FOLLOWUP_REMINDERS_ENABLED=false.
  */

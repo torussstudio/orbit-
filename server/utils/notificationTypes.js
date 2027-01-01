@@ -48,6 +48,12 @@ const TYPES = [
   // services/followupService.js, utils/followupReminder.js
   { key: 'followup_assigned', group: 'followups', label: 'Follow-up assigned to you' },
   { key: 'followup_done', group: 'followups', label: 'A follow-up you created was marked done', audience: 'manager' },
+  { key: 'followup_extended', group: 'followups', label: 'A follow-up you created was extended', audience: 'manager' },
+  { key: 'followup_approval', group: 'followups', label: 'A member completed a follow-up (needs approval)', audience: 'manager' },
+  { key: 'followup_approval_update', group: 'followups', label: 'Your completed follow-up approved or sent back' },
+  // services/followupRequestService.js
+  { key: 'followup_request', group: 'followups', label: 'New follow-up request', audience: 'manager' },
+  { key: 'followup_request_update', group: 'followups', label: 'Your follow-up request approved or declined' },
   { key: 'followup_due', group: 'followups', label: 'Follow-up due today' },
   { key: 'followup_overdue', group: 'followups', label: 'Follow-up overdue' },
 

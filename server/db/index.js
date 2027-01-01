@@ -597,9 +597,102 @@ const initDB = async () => {
     CREATE INDEX IF NOT EXISTS idx_project_followups_project
     ON project_followups (project_id, status, due_date)
   `);
+  // When someone was added (sidebar badge). Added without the default first,
+  // so rows from before stay empty instead of looking newly assigned.
+  await ensureColumn("project_followup_assignees", "assigned_at TIMESTAMPTZ");
+  await pool.query("ALTER TABLE project_followup_assignees ALTER COLUMN assigned_at SET DEFAULT NOW()");
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_project_followup_assignees_member
     ON project_followup_assignees (member_id)
+  `);
+
+  // Repeating follow-ups. The series holds what the next one will look like;
+  // every date creates its own row in project_followups, so each day keeps
+  // its own done mark and note. next_date is the next day to create.
+  // ended_at: repeating was stopped. The row stays, so the follow-ups already
+  // created keep their shared history.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS project_followup_series (
+      id ${idDefinition(followupIdType)},
+      project_id ${refType(projectIdType)} NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      title VARCHAR(255) NOT NULL,
+      note TEXT,
+      frequency_days INTEGER CHECK (frequency_days IN (1, 2, 3, 4, 5, 7)),
+      assignee_ids TEXT[] NOT NULL,
+      next_date DATE NOT NULL,
+      created_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  // Repeats either every frequency_days days or on chosen weekdays
+  // (1 = Monday ... 7 = Sunday); the other one is NULL.
+  await ensureColumn("project_followup_series", "weekdays INTEGER[]");
+  await ensureColumn("project_followup_series", "ended_at TIMESTAMPTZ");
+  // Last day it may repeat on (NULL = until completed).
+  await ensureColumn("project_followup_series", "end_date DATE");
+  // Completed as a whole: when, by whom, with which note, and the day that
+  // was closed with it (so reopening can bring that day back).
+  await ensureColumn("project_followup_series", "finished_at TIMESTAMPTZ");
+  await ensureColumn(
+    "project_followup_series",
+    `finished_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL`,
+  );
+  await ensureColumn("project_followup_series", "finished_note TEXT");
+  await ensureColumn("project_followup_series", `finished_day ${refType(followupIdType)}`);
+  await pool.query("ALTER TABLE project_followup_series ALTER COLUMN frequency_days DROP NOT NULL");
+  await ensureColumn(
+    "project_followups",
+    `series_id ${refType(followupIdType)} REFERENCES project_followup_series(id) ON DELETE SET NULL`,
+  );
+  // Set on a missed day closed when a later day of the series was marked
+  // done: the id of that later follow-up. NULL = not missed.
+  await ensureColumn("project_followups", `missed_with ${refType(followupIdType)}`);
+  // A member's completion needs an admin's approval. Kept on the day it was
+  // asked from; state: waiting / returned / approved.
+  await ensureColumn("project_followups", "approval_state VARCHAR(16)");
+  await ensureColumn("project_followups", "approval_note TEXT");
+  await ensureColumn("project_followups", "approval_at TIMESTAMPTZ");
+  await ensureColumn("project_followups", "approval_feedback TEXT");
+  await ensureColumn("project_followups", "approval_handled_at TIMESTAMPTZ");
+  await ensureColumn(
+    "project_followups",
+    `approval_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL`,
+  );
+  await ensureColumn(
+    "project_followups",
+    `approval_handled_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL`,
+  );
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_project_followups_series
+    ON project_followups (series_id) WHERE series_id IS NOT NULL
+  `);
+
+  // Follow-ups members ask for; a manager approves (which creates the
+  // follow-up) or declines them. services/followupRequestService.js
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS project_followup_requests (
+      id ${idDefinition(followupIdType)},
+      project_id ${refType(projectIdType)} NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      title VARCHAR(255) NOT NULL,
+      note TEXT,
+      due_date DATE NOT NULL,
+      frequency_days INTEGER CHECK (frequency_days IN (1, 2, 3, 4, 5, 7)),
+      requested_by ${refType(memberIdType)} NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'declined')),
+      handled_by ${refType(memberIdType)} REFERENCES members(id) ON DELETE SET NULL,
+      handled_at TIMESTAMPTZ,
+      admin_note TEXT,
+      followup_id ${refType(followupIdType)} REFERENCES project_followups(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    ALTER TABLE project_followup_requests ADD COLUMN IF NOT EXISTS weekdays INTEGER[]
+  `);
+  await ensureColumn("project_followup_requests", "end_date DATE");
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_project_followup_requests_status
+    ON project_followup_requests (status, created_at DESC)
   `);
 
   // Days off. member_id NULL = a company holiday for everyone. A leave or

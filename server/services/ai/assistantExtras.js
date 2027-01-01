@@ -95,6 +95,8 @@ async function followups(user, { status, project, person, limit = 30 } = {}) {
   const { rows } = await db.query(
     `SELECT f.id, f.title, LEFT(f.note, 300) AS note, LEFT(f.outcome, 300) AS outcome,
             to_char(f.due_date, 'YYYY-MM-DD') AS due, f.status, p.name AS project, p.id AS project_id,
+            (f.missed_with IS NOT NULL) AS missed,
+            (f.approval_state = 'waiting') IS TRUE AS waiting_for_approval,
             (f.status = 'pending' AND f.due_date < ${TODAY}) AS overdue,
             (SELECT string_agg(m.name, ', ' ORDER BY m.name) FROM project_followup_assignees fa
                JOIN members m ON m.id = fa.member_id WHERE fa.followup_id = f.id) AS assignees

@@ -43,6 +43,7 @@ const timeLogService = lazy('../timeLogService');
 const calendarService = lazy('../calendarService');
 const taskRequestService = lazy('../taskRequestService');
 const followupService = lazy('../followupService');
+const { kolkataNow } = require('../../utils/deadlineReminder');
 const accessControl = lazy('../accessControl');
 
 const istToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: tools.TZ }).format(new Date());
@@ -166,7 +167,7 @@ declarations.push(
   },
   {
     name: 'complete_followup',
-    description: 'Prepare marking a follow-up done (or reopening it with reopen: true). Admins can do any; members only follow-ups assigned to them. Needs the person to confirm.',
+    description: 'Prepare marking a follow-up done (or reopening it with reopen: true). Admins can do any; members only follow-ups assigned to them, and a follow-up a member finishes waits for an admin to approve it. Needs the person to confirm.',
     parameters: {
       type: 'object',
       properties: {
@@ -427,7 +428,17 @@ async function findFollowup(user, ref, { project, status } = {}) {
   const pool = inProject
     ? all.filter((f) => String(f.project_name).toLowerCase().includes(inProject) || String(f.client_name || '').toLowerCase().includes(inProject))
     : all;
-  const matches = pool.filter((f) => String(f.id) === value || String(f.title).toLowerCase().includes(value));
+  const found = pool.filter((f) => !f.missed_with && (String(f.id) === value || String(f.title).toLowerCase().includes(value)));
+  // A repeating follow-up has one row per day: take its latest day that has
+  // come (marking it done closes the missed ones), like its card on the page.
+  const today = kolkataNow().day;
+  const bySeries = new Map();
+  for (const f of found) {
+    const key = f.series_id ? `series:${f.series_id}` : `one:${f.id}`;
+    const kept = bySeries.get(key);
+    if (!kept || (f.due_date > kept.due_date && f.due_date <= today)) bySeries.set(key, f);
+  }
+  const matches = [...bySeries.values()];
   if (!matches.length) return fail(`No ${status || ''} follow-up matching "${ref}" that this person can see. Check the followups tool for the exact title.`.replace('  ', ' '));
   const exact = matches.filter((f) => String(f.title).toLowerCase() === value);
   if (matches.length > 1 && exact.length !== 1) {
@@ -609,6 +620,9 @@ async function execute(user, kind, p) {
     }
     case 'complete_followup': {
       const updated = await followupService().setDone(user, p.followup_id, { done: p.done, outcome: p.outcome });
+      if (p.done && updated.approval_state === 'waiting') {
+        return { text: `Sent “${updated.title}” to an admin for approval. It moves to Done once approved.`, link: '/followups' };
+      }
       return { text: p.done ? `Marked “${updated.title}” done.` : `Reopened “${updated.title}”.`, link: '/followups' };
     }
     case 'create_event': {

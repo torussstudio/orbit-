@@ -431,7 +431,56 @@ function taskRequestChanged(requesterId) {
   }
 }
 
+/*
+ * Follow-ups: something on a follow-up or a follow-up request changed. Every
+ * active manager and the given members refetch.
+ */
+async function sendFollowupEvent(memberIds) {
+  const { rows } = await db.query("SELECT id FROM members WHERE role = 'manager' AND active = true");
+
+  eventBus.publish([...rows.map((row) => row.id), ...memberIds], {
+    type: "followup.changed",
+    taskId: null,
+    projectId: null,
+    at: new Date().toISOString(),
+  });
+}
+
+function followupChanged(memberIds = []) {
+  try {
+    if (shouldSkip()) return;
+
+    sendFollowupEvent(memberIds).catch((err) => {
+      console.error("[liveEvents] follow-up event failed:", err?.message);
+    });
+  } catch (err) {
+    console.error("[liveEvents] follow-up event failed:", err?.message);
+  }
+}
+
+// Everyone assigned to a follow-up, on any of its days. Call it before the
+// change too, so removed people also hear about it. Never throws.
+async function followupAudience(followupId) {
+  try {
+    if (shouldSkip() || followupId === undefined || followupId === null) return [];
+    const { rows } = await db.query(
+      `SELECT DISTINCT fa.member_id AS id
+         FROM project_followups f
+         JOIN project_followups d ON d.id = f.id OR d.series_id = f.series_id
+         JOIN project_followup_assignees fa ON fa.followup_id = d.id
+        WHERE f.id::text = $1::text`,
+      [String(followupId)],
+    );
+    return rows.map((row) => row.id);
+  } catch (err) {
+    console.error("[liveEvents] audience lookup failed:", err?.message);
+    return [];
+  }
+}
+
 module.exports = {
+  followupChanged,
+  followupAudience,
   memberChanged,
   accessChanged,
   sessionsRevoked,

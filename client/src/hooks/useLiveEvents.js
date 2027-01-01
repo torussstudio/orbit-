@@ -87,6 +87,10 @@ export const PRESENCE_EVENTS = ["presence.changed", ...CATCH_UP];
 // Requested tasks pages).
 export const TASK_REQUEST_EVENTS = ["task_request.changed", ...CATCH_UP];
 
+// Follow-ups and follow-up requests: added, edited, done, waiting for approval,
+// approved, sent back, deleted (Follow-ups page and its sidebar badge).
+export const FOLLOWUP_EVENTS = ["followup.changed", ...CATCH_UP];
+
 // The bell keeps its own 30 s refresh, so it does not need "poll" / "resync".
 export const NOTIFICATION_EVENTS = ["notification.created"];
 

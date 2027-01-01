@@ -58,6 +58,19 @@ async function runFollowupReminders() {
        JOIN members m ON m.id = fa.member_id AND m.active = true
       WHERE f.status = 'pending'
         AND f.due_date <= $1::date
+        -- Repeating: only the latest day reminds, not every missed one too.
+        AND NOT EXISTS (
+          SELECT 1 FROM project_followups newer
+           WHERE newer.series_id = f.series_id
+             AND newer.due_date > f.due_date
+             AND newer.due_date <= $1::date
+        )
+        -- Completed by a member and waiting for approval: nothing left to do.
+        AND NOT EXISTS (
+          SELECT 1 FROM project_followups w
+           WHERE w.approval_state = 'waiting'
+             AND (w.id = f.id OR w.series_id = f.series_id)
+        )
         AND p.status IS DISTINCT FROM 'archived'`,
     [now.day],
   );
