@@ -49,6 +49,11 @@ const ACTIVE_READER_MS = 60 * 1000;
 // In memory: the app runs as one Node process.
 const viewing = new Map(); // `${conversationId}:${memberId}` -> ms
 
+// The same text to everyone again within this time is a double click or a
+// retry after a lost answer, not a new announcement.
+const REPEAT_BROADCAST_MS = 5 * 60 * 1000;
+const lastBroadcast = new Map(); // userId -> { body, at }
+
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const isManager = (user) => user?.role === "manager";
 const sameId = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b);
@@ -456,6 +461,76 @@ const sendMessage = async (user, conversationId, rawBody, rawAttachments = [], r
   return message;
 };
 
+/*
+ * A manager's message to every active member: one normal message in each
+ * member's own conversation, so replies come back to the admin team and no
+ * member sees who else got it. All or nothing.
+ * It does not mark the conversations as read: the manager has not opened
+ * them, so unread messages from members stay unread.
+ */
+const broadcastMessage = async (user, rawBody) => {
+  if (!isManager(user)) throw httpError(403, "Only managers can message everyone.");
+  const body = cleanBody(rawBody);
+
+  const key = String(user.id);
+  const previous = lastBroadcast.get(key);
+  if (previous && previous.body === body && Date.now() - previous.at < REPEAT_BROADCAST_MS) {
+    throw httpError(409, "You just sent this same message to everyone. Wait 5 minutes to send it again.");
+  }
+  checkRate(user.id);
+  lastBroadcast.set(key, { body, at: Date.now() });
+
+  let sent = [];
+  let client;
+  try {
+    client = await db.connect();
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO conversations (member_id)
+       SELECT id FROM members WHERE role = 'member' AND active = true
+       ON CONFLICT (member_id) DO NOTHING`
+    );
+    ({ rows: sent } = await client.query(
+      `INSERT INTO messages (conversation_id, sender_id, body)
+       SELECT c.id, $1, $2
+         FROM conversations c
+         JOIN members m ON m.id = c.member_id
+        WHERE m.role = 'member' AND m.active = true
+       RETURNING id, conversation_id, sender_id, body, attachments, created_at,
+                 (SELECT c2.member_id FROM conversations c2 WHERE c2.id = conversation_id) AS member_id,
+                 (SELECT s.name FROM members s WHERE s.id = sender_id) AS sender_name`,
+      [user.id, body]
+    ));
+    if (!sent.length) throw httpError(400, "There are no active members to message.");
+    await client.query(
+      "UPDATE conversations SET last_message_at = $1 WHERE id = ANY($2)",
+      [sent[0].created_at, sent.map((row) => row.conversation_id)]
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
+    lastBroadcast.delete(key); // nothing was sent: trying again is fine
+    throw err;
+  } finally {
+    client?.release();
+  }
+
+  // Saved. Live updates and pushes follow one member at a time, without
+  // keeping the manager waiting; one failure does not stop the others.
+  (async () => {
+    for (const { member_id: memberId, ...message } of sent) {
+      const conversation = { id: message.conversation_id, member_id: memberId };
+      await deliverIfLoggedIn(conversation, user.id, message.created_at);
+      liveEvents.messageCreated(conversation);
+      await notifyRecipients(conversation, message).catch((err) => {
+        console.error("[messages] push failed:", err?.message);
+      });
+    }
+  })().catch((err) => console.error("[messages] broadcast follow-up failed:", err?.message));
+
+  return { sent: sent.length };
+};
+
 const deleteMessage = async (user, conversationId, messageId, mode) => {
   const conversation = await getAccessibleConversation(user, conversationId);
   if (!['for-me', 'for-everyone'].includes(mode)) throw httpError(400, 'Choose whether to delete the message for you or everyone.');
@@ -689,6 +764,7 @@ module.exports = {
   myConversation,
   listMessages,
   sendMessage,
+  broadcastMessage,
   deleteMessage,
   forwardMessage,
   markRead,

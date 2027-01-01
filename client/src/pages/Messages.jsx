@@ -8,6 +8,7 @@ import {
   ChatSearchBar, Highlight, OnlineDot, ReactionChips, ReactionPicker, ReadTicks, TypingBubble, TypingDots,
   canEditMessage, presenceLabel, tickState, usePresence, toggleReaction, useTypingIndicator, useTypingSender,
 } from '../components/messages/ChatExtras';
+import Modal from '../components/ui/Modal';
 import Motion from '../components/ui/Motion';
 
 /*
@@ -118,6 +119,7 @@ const ICON_PATHS = {
   forward: <><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 00-6 6v3" /></>,
   trash: <><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12" /><path d="M9 7V4h6v3" /></>,
   file: <><path d="M14 3H7a1 1 0 00-1 1v16a1 1 0 001 1h10a1 1 0 001-1V7l-4-4z" /><path d="M14 3v4h4" /></>,
+  megaphone: <><path d="M3 10v4a1 1 0 001 1h3l9 5V4L7 9H4a1 1 0 00-1 1z" /><path d="M19.5 9a4.5 4.5 0 010 6" /></>,
   smile: <><circle cx="12" cy="12" r="9" /><path d="M8.5 14.2a4.5 4.5 0 007 0M9 9.5h.01M15 9.5h.01" /></>,
   edit: <><path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></>,
 };
@@ -1230,6 +1232,67 @@ function InboxRow({ row, active, meId, onOpen, online }) {
   );
 }
 
+// One message to every active member, each in their own conversation.
+function BroadcastModal({ count, onClose, onSent }) {
+  const [body, setBody] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const people = `${count} ${count === 1 ? 'member' : 'members'}`;
+  const close = () => {
+    if (!sending) onClose();
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (sending || !body.trim()) return;
+    setSending(true);
+    setError('');
+    try {
+      const { data } = await api.post('/messages/broadcast', { body }, { silent: true });
+      onSent(data.sent);
+    } catch (err) {
+      setError(apiError(err, "We couldn't confirm that the message was sent. Check a conversation before you try again."));
+      setSending(false);
+    }
+  };
+
+  return (
+    <Modal title="Message everyone" onClose={close}>
+      <form onSubmit={submit}>
+        <p className="mb-3 mt-0 text-[13px] leading-relaxed text-[color:var(--text-2)]">
+          Goes to {people}, each in their own chat. Replies come back to this inbox.
+        </p>
+        <textarea
+          autoFocus
+          rows={8}
+          value={body}
+          maxLength={MAX_LEN}
+          disabled={sending}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Write your message"
+          aria-label="Message to everyone"
+          className="block w-full resize-y rounded-xl border border-[color:var(--border)] bg-[var(--bg-3)] px-3 py-2.5 text-[16px] leading-relaxed text-[color:var(--text)] outline-none transition duration-200 placeholder:text-[color:var(--text-3)] focus:border-[color:var(--accent)] disabled:opacity-60 sm:text-sm"
+        />
+        {body.length >= WARN_LEN && (
+          <p className="mb-0 mt-1.5 text-right text-[11px] tabular-nums text-[color:var(--text-3)]">{body.length} / {MAX_LEN}</p>
+        )}
+        {error && <p role="alert" className="mb-0 mt-3 text-[13px] text-[color:var(--danger)]">{error}</p>}
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={close} disabled={sending} className={`${BTN_NEUTRAL} disabled:opacity-50`}>Cancel</button>
+          <button
+            type="submit"
+            disabled={sending || !body.trim()}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white transition duration-200 hover:brightness-110 active:scale-[0.98] disabled:opacity-50 ${FOCUS_RING}`}
+          >
+            <Icon name="send" className="h-3.5 w-3.5" />
+            {sending ? 'Sending…' : `Send to ${people}`}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function ManagerInbox() {
   const { user } = useAuth();
   const { memberId } = useParams();
@@ -1241,6 +1304,8 @@ function ManagerInbox() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(null); // { conversationId, memberId }
   const [openError, setOpenError] = useState('');
+  const [broadcasting, setBroadcasting] = useState(false);
+  const [sentNote, setSentNote] = useState('');
   const conversationIds = useRef(new Map()); // memberId -> conversationId
 
   const loadList = useCallback(async ({ silent = true } = {}) => {
@@ -1268,6 +1333,12 @@ function ManagerInbox() {
   }, [loadList]);
 
   useLiveRefetch(MESSAGE_EVENTS, loadList, { delay: 400 });
+
+  useEffect(() => {
+    if (!sentNote) return undefined;
+    const timer = setTimeout(() => setSentNote(''), 6000);
+    return () => clearTimeout(timer);
+  }, [sentNote]);
 
   // The thread in the URL: use the known conversation, or create it for a
   // member who has never been messaged.
@@ -1334,6 +1405,13 @@ function ManagerInbox() {
               )}
             </div>
             <p className="mt-0.5 text-xs text-[color:var(--text-3)]">Shared inbox. Every admin sees these.</p>
+            {rows.length > 0 && (
+              <button type="button" onClick={() => setBroadcasting(true)} className={`${BTN_NEUTRAL} mt-3 w-full`}>
+                <Icon name="megaphone" className="h-4 w-4" />
+                Message everyone
+              </button>
+            )}
+            <p role="status" className={sentNote ? 'mb-0 mt-2 text-xs font-medium text-[color:var(--success)]' : 'sr-only'}>{sentNote}</p>
             <label className="relative mt-3 block">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--text-3)]">
                 <Icon name="search" className="h-4 w-4" />
@@ -1425,6 +1503,17 @@ function ManagerInbox() {
           )}
         </div>
       </div>
+      {broadcasting && (
+        <BroadcastModal
+          count={rows.length}
+          onClose={() => setBroadcasting(false)}
+          onSent={(sent) => {
+            setBroadcasting(false);
+            setSentNote(`Sent to ${sent} ${sent === 1 ? 'member' : 'members'}.`);
+            loadList();
+          }}
+        />
+      )}
     </div>
   );
 }

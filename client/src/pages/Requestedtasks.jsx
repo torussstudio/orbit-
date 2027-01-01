@@ -374,6 +374,9 @@ function ApproveModal({ request, projects, projectsError, members, onClose, onDo
     title: request.title,
     description: request.description || '',
     due_date: dueStillAhead ? request.due_date : '',
+    // The member who asked gets the task unless the manager picks someone
+    // else. Not for a deactivated member: the picker does not list them.
+    assignee_id: request.requested_by_active === false ? null : request.requested_by,
     standalone: true,
   }), [request, dueStillAhead]);
 

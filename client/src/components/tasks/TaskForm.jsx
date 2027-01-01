@@ -185,11 +185,16 @@ export default function TaskForm({ initial, prefill, members, allMembers, cluste
   // Flipping the subtask toggle changes which fields are "owned" by
   // this form (see the render logic + handleSave below). Any assignee
   // or due date picked under the old mode must not silently survive
-  // into the new one, so clear both here rather than only filtering
-  // them out at save time.
+  // into the new one, so put both back to what the form started with
+  // (empty without `prefill`) rather than only filtering them out at
+  // save time.
   const handleToggleSubtasks = () => {
     setHasSubtasks(v => !v);
-    setForm(f => ({ ...f, assignee_ids: [], due_date: '' }));
+    setForm(f => ({
+      ...f,
+      assignee_ids: prefill?.assignee_id ? [prefill.assignee_id] : [],
+      due_date: prefill?.due_date || '',
+    }));
     setAssigneeError('');
     setDueDateError('');
   };

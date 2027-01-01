@@ -41,6 +41,11 @@ const sendMessage = handle(async (req, res) => {
   res.status(201).json({ message });
 });
 
+// Manager to every active member. { body }
+const broadcastMessage = handle(async (req, res) => {
+  res.status(201).json(await messageService.broadcastMessage(req.user, req.body?.body));
+});
+
 const uploadSignature = handle(async (req, res) => {
   res.json(await directMessageService.signUpload(req.user, req.body || {}));
 });
@@ -58,10 +63,10 @@ const markRead = handle(async (req, res) => {
   res.json(await messageService.markRead(req.user, req.params.id));
 });
 
+// The admin team thread(s) only. Private member chats are counted by the
+// client from /direct/conversations (Layout.jsx checkMessages).
 const unreadCount = handle(async (req, res) => {
-  const current = await messageService.unreadCount(req.user);
-  const direct = req.user?.role === 'member' ? await directMessageService.unreadCount(req.user) : { count: 0 };
-  res.json({ count: current.count + direct.count });
+  res.json(await messageService.unreadCount(req.user));
 });
 
 // { emoji } — the same emoji again, or null, removes the reaction.
@@ -98,6 +103,7 @@ module.exports = {
   myConversation,
   listMessages,
   sendMessage,
+  broadcastMessage,
   uploadSignature,
   deleteMessage,
   forwardMessage,

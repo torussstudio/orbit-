@@ -22,6 +22,9 @@ router.get("/unread-count", auth, messageController.unreadCount);
 router.get("/conversations", auth, managerOnly, messageController.listConversations);
 router.post("/conversations", auth, managerOnly, messageController.startConversation);
 
+// One message to every active member, each in their own conversation.
+router.post("/broadcast", auth, managerOnly, messageController.broadcastMessage);
+
 // A member's own conversation. Registered before /conversations/:id/...
 // so "me" is never read as an id.
 router.get("/conversations/me", auth, messageController.myConversation);

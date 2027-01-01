@@ -26,6 +26,7 @@ const REQUEST_COLUMNS = `
   tr.requested_by, tr.created_at,
   tr.status, tr.handled_by, tr.handled_at, tr.admin_note, tr.task_id,
   m.name as requested_by_name,
+  m.active as requested_by_active,
   h.name as handled_by_name,
   t.title as task_title,
   t.project_id as task_project_id,
